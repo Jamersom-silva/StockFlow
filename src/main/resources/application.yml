@@ -1,0 +1,75 @@
+# Configuração comum a todos os ambientes. Credenciais são fornecidas externamente.
+spring:
+  application:
+    name: stockflow
+  datasource:
+    url: ${STOCKFLOW_DB_URL:jdbc:postgresql://localhost:5432/stockflow}
+    username: ${STOCKFLOW_DB_USER:stockflow_app}
+    password: ${STOCKFLOW_DB_PASSWORD}
+    hikari:
+      # Limites modestos para instalações self-hosted e computadores de desenvolvimento.
+      maximum-pool-size: 5
+      minimum-idle: 1
+      schema: stockflow
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway é o único responsável pelas mudanças de schema.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: stockflow
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    url: ${STOCKFLOW_DB_URL:jdbc:postgresql://localhost:5432/stockflow}
+    user: ${STOCKFLOW_MIGRATION_USER:stockflow_migrator}
+    password: ${STOCKFLOW_MIGRATION_PASSWORD}
+    default-schema: stockflow
+    schemas: stockflow
+    create-schemas: false
+    clean-disabled: true
+    validate-on-migrate: true
+    baseline-on-migrate: false
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+# Actuator informa somente o estado agregado; detalhes e endpoints sensíveis ficam fechados.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+  health:
+    db:
+      enabled: true
+
+# Swagger é opt-in para desenvolvimento. Sua exposição externa não é recomendada.
+stockflow:
+  docs:
+    enabled: ${STOCKFLOW_DOCS_ENABLED:false}
+  version: 0.1.0-SNAPSHOT
+
+springdoc:
+  api-docs:
+    enabled: ${stockflow.docs.enabled}
+  swagger-ui:
+    enabled: ${stockflow.docs.enabled}
+    supported-submit-methods: []
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  error:
+    include-message: never
+    include-binding-errors: never
+    include-stacktrace: never
+  servlet:
+    session:
+      cookie:
+        http-only: true

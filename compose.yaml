@@ -1,0 +1,45 @@
+# Instalação local independente. PostgreSQL permanece na rede interna do Compose.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: stockflow
+      POSTGRES_USER: bootstrap
+      POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?Set POSTGRES_BOOTSTRAP_PASSWORD in .env}
+      STOCKFLOW_DB_PASSWORD: ${STOCKFLOW_DB_PASSWORD:?Set STOCKFLOW_DB_PASSWORD in .env}
+      STOCKFLOW_MIGRATION_PASSWORD: ${STOCKFLOW_MIGRATION_PASSWORD:?Set STOCKFLOW_MIGRATION_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sh:/docker-entrypoint-initdb.d/10-stockflow.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U bootstrap -d stockflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 10s
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+    environment:
+      STOCKFLOW_DB_URL: jdbc:postgresql://db:5432/stockflow
+      STOCKFLOW_DB_USER: stockflow_app
+      STOCKFLOW_DB_PASSWORD: ${STOCKFLOW_DB_PASSWORD:?Set STOCKFLOW_DB_PASSWORD in .env}
+      STOCKFLOW_MIGRATION_USER: stockflow_migrator
+      STOCKFLOW_MIGRATION_PASSWORD: ${STOCKFLOW_MIGRATION_PASSWORD:?Set STOCKFLOW_MIGRATION_PASSWORD in .env}
+      STOCKFLOW_DOCS_ENABLED: ${STOCKFLOW_DOCS_ENABLED:-false}
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=65"
+    depends_on:
+      db:
+        condition: service_healthy
+    # Bind apenas localhost por padrão. O instalador configura proxy/TLS para rede externa.
+    ports:
+      - "127.0.0.1:${STOCKFLOW_PORT:-8080}:8080"
+    mem_limit: 512m
+    init: true
+    restart: unless-stopped
+
+# Um volume nomeado preserva o banco após a recriação dos containers.
+volumes:
+  postgres-data:

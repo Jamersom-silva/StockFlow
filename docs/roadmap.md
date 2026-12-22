@@ -1,11 +1,11 @@
 # StockFlow — Checklist mestre
 
-Atualizado em 2026-12-22. Ponto de retomada: fase 2 (etapa 03 do chat), revisão da modelagem antes da fundação Java. Nenhum código executável ainda.
+Atualizado em 2026-12-22. Ponto de retomada: fase 3 (etapa 04 do chat), fundação Java. Modelagem aprovada e incorporada à main no PR #1.
 
 ## Fases
 - [x] 0. Repositório, licença MIT e workflow CI inicial (execução real pendente).
 - [x] 1. Documentação inicial: README, requisitos, regras, HLD, LLD e ADR (revisão contínua).
-- [ ] 2. Modelagem: ERD, entidades, cardinalidades, restrições, isolamento tenant, plano de migrations, contratos OpenAPI e modelagem de ameaças.
+- [x] 2. Modelagem: ERD, entidades, cardinalidades, restrições, isolamento tenant, plano de migrations, contratos OpenAPI e modelagem de ameaças.
 - [ ] 3. Fundação: Java 21, Spring Boot, Maven, PostgreSQL, Flyway, Docker Compose, configuração externa, testes de integração e CI real.
 - [ ] 4. Identidade: empresas, usuários, JWT, RBAC, auditoria e testes de isolamento.
 - [ ] 5. Catálogo: produtos, variantes, categorias, fornecedores, unidades, fotos e testes.
@@ -20,7 +20,16 @@ Atualizado em 2026-12-22. Ponto de retomada: fase 2 (etapa 03 do chat), revisão
 - [x] Proposta de ERD, dicionário, cardinalidades, consistência, tenant e migrations: [modelo](data-model.md).
 - [x] Proposta de contratos REST e OpenAPI inicial (58 operações): [contratos](api-contracts.md).
 - [x] Proposta de RBAC, segurança e ameaças: [segurança](security-design.md).
-- [ ] Revisar defaults e decisões; validar formalmente OpenAPI e detalhar peculiaridades durante implementação de cada módulo. Verificação estrutural local: 58 operações únicas e 58 schemas JSON Schema 2020-12; referências, parâmetros de rota e esquemas de segurança conferidos. Lint OpenAPI completo permanece pendente. Nenhuma migration ou código executável foi criado.
+- [x] Revisão e aprovação da proposta pelo mantenedor; [PR #1](https://github.com/Jamersom-silva/StockFlow/pull/1) incorporado. Verificação estrutural local: 58 operações e schemas; detalhes revisados por módulo.
+- [x] Lint formal OpenAPI 3.1 com openapi-spec-validator 0.7.2 (validado localmente). Testes de conformidade dos controllers serão adicionados nos módulos posteriores.
+
+## Checkpoint da fase 3 (etapa 04 do chat)
+- [x] Projeto Maven Java 21, Spring Boot, Spring Security fail-closed, Actuator, Swagger opt-in, PostgreSQL e Flyway.
+- [x] Dockerfile sem root, Compose local, credenciais separadas, .env.example e .gitignore.
+- [x] Testes unitários e integração com Testcontainers versionados; pipeline Maven e smoke Docker ativados.
+- [x] Validação local: JDK 21, Maven 3.9.11, três testes Maven aprovados, JAR empacotado, startup e health UP com PostgreSQL 16.16 nativo, V1 aplicada, papel runtime sem CREATE ou SELECT no histórico, Swagger opt-in e rota de negócio 403.
+- [ ] Confirmar Maven verify/Testcontainers e smoke test Docker Compose pelo CI (Docker não disponível no ambiente local de validação).
+- [ ] Incorporar PR de fundação e avançar para identidade na etapa 05.
 
 ## Critério de conclusão
 Cada fase requer implementação aplicável, testes aprovados, documentação atualizada e evidência de commit/PR. A fase 0 representa somente configuração inicial do CI; sua validação real ocorre na fase 3. CD entrega imagens, não hospeda SaaS. ADRs propostos devem ser revisados antes da implementação correspondente.

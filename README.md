@@ -6,7 +6,7 @@ Open-source, self-hosted REST API for inventory, batch tracking and expiration m
 Evolução conceitual de um projeto acadêmico de controle de estoque para uma API reutilizável por diferentes segmentos comerciais. Cada organização instala e administra sua própria infraestrutura, sem dependência de um servidor do autor.
 
 ## Status
-Em planejamento. A documentação inicial e o workflow CI estão versionados; a aplicação, testes reais, instalação Docker e publicação de imagens ainda não estão disponíveis.
+A modelagem inicial foi aprovada e integrada à `main` ([PR #1](https://github.com/Jamersom-silva/StockFlow/pull/1)). A fundação Spring Boot está em desenvolvimento. Ainda não há endpoints de negócio, autenticação JWT/API Keys, monitoramento de validades ou release de produção.
 
 ## Funcionalidades planejadas
 - Catálogo com variantes, unidades e fotos opcionais.
@@ -16,8 +16,31 @@ Em planejamento. A documentação inicial e o workflow CI estão versionados; a 
 - Integração opcional com PDV/ERP, API keys e idempotência.
 - Interface de referência futura com alertas sonoros.
 
-## Stack planejada
-Java 21, Spring Boot, Spring Security, PostgreSQL, Flyway, Maven, OpenAPI, Docker, JUnit, Testcontainers e GitHub Actions.
+## Stack
+Java 21, Spring Boot 4.1.4, Spring Security, PostgreSQL 16, Flyway, Maven 3.9, springdoc-openapi 3.2.1, Docker Compose, JUnit e Testcontainers.
+
+## Fundação local
+
+Pré-requisito: Docker e Docker Compose. No terminal, clone o repositório e entre na pasta:
+
+```bash
+git clone https://github.com/Jamersom-silva/StockFlow.git
+cd StockFlow
+cp .env.example .env
+# No Windows PowerShell: Copy-Item .env.example .env
+```
+
+Edite `.env` e defina três senhas diferentes, fortes e exclusivas para bootstrap, aplicação e migrations. Não publique `.env`. Para habilitar Swagger somente localmente, escolha `STOCKFLOW_DOCS_ENABLED=true`.
+
+```bash
+docker compose up --build -d
+docker compose ps
+curl http://localhost:8080/actuator/health
+```
+
+A API atende apenas em localhost por padrão. PostgreSQL não é publicado na rede do host. O health retorna estado agregado; a documentação gerada fica em `/swagger-ui.html` e `/v3/api-docs` quando habilitada (não contém as 58 operações ainda não implementadas). Todas as rotas de negócio permanecem bloqueadas. Para parar: `docker compose down` (preserva os dados). Não use `down -v` em instalação com dados importantes.
+
+Para desenvolver Java localmente, utilize JDK 21 e Maven 3.9.x; `mvn test` roda os testes isolados e `mvn verify` também exige Docker para Testcontainers. Veja [guia da fundação](docs/foundation.md).
 
 ## Documentação
 - [Requisitos](docs/requirements.md)
@@ -26,11 +49,12 @@ Java 21, Spring Boot, Spring Security, PostgreSQL, Flyway, Maven, OpenAPI, Docke
 - [Modelo de domínio e banco](docs/data-model.md)
 - [Contratos da API](docs/api-contracts.md) · [OpenAPI inicial](docs/openapi.json)
 - [Segurança e ameaças](docs/security-design.md)
+- [Fundação técnica](docs/foundation.md)
 - [Roadmap](docs/roadmap.md)
 - [Decisões arquiteturais](docs/adr/0001-architecture.md)
 
 ## CI/CD
-O workflow CI executará Maven verify quando o projeto Maven existir. Até lá, a etapa de build é explicitamente ignorada. A publicação de imagens versionadas no GHCR está planejada.
+O workflow executa `mvn clean verify`, valida o contrato OpenAPI e testa a instalação Docker Compose. A publicação de imagens versionadas no GHCR continua planejada. Consulte [Actions](https://github.com/Jamersom-silva/StockFlow/actions) para resultados de cada execução.
 
 ## Contribuições
 Discussões e propostas podem ser registradas em issues. Alterações devem incluir testes quando aplicáveis e documentação atualizada.

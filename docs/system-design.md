@@ -50,5 +50,8 @@ O produto pode ter estoque gerenciado desativado e validade habilitada. Nesse ca
 ## Operação
 Docker Compose com API e PostgreSQL, volumes de banco e imagens, configuração por ambiente. PDFBox proposto para PDF; relatórios grandes terão limites e estratégia assíncrona se necessário. CI existente; CD futuro publica imagem versionada no GHCR. Sem servidor central obrigatório.
 
+## Fundação técnica
+A modelagem foi incorporada no PR #1. Na etapa 04, o Compose sobe PostgreSQL 16 e Spring Boot 4.1.4; o acesso de execução é distinto do papel de migrations. A segurança inicial bloqueia todas as rotas de negócio até a etapa de identidade. [Guia da fundação](foundation.md).
+
 ## Pendências
-Revisão da modelagem v0.3, completar contratos por módulo, validar OpenAPI com linter, testes de carga, validação de RLS, procedimento de backup/restauração e política de retenção. Nenhum componente de aplicação implementado ainda.
+Completar implementação dos contratos por módulo, validar os resultados do pipeline, testes de carga, validação de RLS, procedimento de backup/restauração e política de retenção.

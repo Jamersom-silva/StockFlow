@@ -108,12 +108,13 @@ O scheduler reavalia diariamente e ao início da aplicação; movimentações/co
 
 | Ordem proposta | Entrega |
 |---|---|
-| V1 | tenants, user_accounts, memberships, membership_invitations, refresh_sessions e auditoria |
-| V2 | catálogo, variantes, categorias, fornecedores, imagens e locais |
-| V3 | lotes, saldos, movimentos, linhas, idempotência manual e estoque mínimo (necessário ao núcleo de estoques, antes da UI de validades) |
-| V4 | políticas de validade, conferências (com idempotência manual) e alertas |
-| V5 | integrações, chaves, credenciais versionadas e deduplicação externa (completando reversões externas) |
-| V6+ | índices ou ajustes incrementais guiados por testes/benchmark |
+| V1 | Fundação: proteção do schema e histórico Flyway; nenhuma tabela de negócio |
+| V2 | tenants, user_accounts, memberships, membership_invitations, refresh_sessions e auditoria |
+| V3 | catálogo, variantes, categorias, fornecedores, imagens e locais |
+| V4 | lotes, saldos, movimentos, linhas, idempotência manual e estoque mínimo (necessário ao núcleo de estoques, antes da UI de validades) |
+| V5 | políticas de validade, conferências (com idempotência manual) e alertas |
+| V6 | integrações, chaves, credenciais versionadas e deduplicação externa (completando reversões externas) |
+| V7+ | índices ou ajustes incrementais guiados por testes/benchmark |
 
 Nomes/ordens exatos serão definidos conforme implementação; migrations publicadas não serão alteradas retroativamente. Flyway roda com usuário de migração separado do usuário operacional. Testar criação de banco vazio e upgrade da versão anterior.
 
