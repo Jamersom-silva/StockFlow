@@ -1,19 +1,23 @@
-# Roadmap
+# StockFlow — Checklist mestre
 
-| Fase | Entrega | Critério de conclusão |
-|---|---|---|
-| 0 | GitHub e CI inicial | Workflow versionado; execução real pendente de Maven |
-| 1 | Documentação | README, requisitos, regras, HLD e ADR versionados e revisados |
-| 2 | Modelagem | ERD, migrações planejadas, contratos API e ameaças revisados |
-| 3 | Fundação | Java 21, Maven, Spring Boot, PostgreSQL, Flyway, Docker; CI executa testes reais |
-| 4 | Identidade e empresas | JWT, RBAC e testes de isolamento |
-| 5 | Catálogo | Produtos, variantes, unidades, fotos e testes |
-| 6 | Estoque | Movimentos, locais, transferências e testes concorrentes |
-| 7 | Validades | Lotes, conferências, alertas persistentes e testes de limites de data |
-| 8 | Relatórios | PDF filtrado e validado; CSV na evolução |
-| 9 | Integrações | API keys, idempotência e reversões testadas |
-| 10 | Interface de referência | Conferência móvel, fotos e alertas sonoros com consentimento |
-| 11 | Release | Imagem Docker, documentação de instalação, backup, revisão de segurança |
+Atualizado em 2026-12-22. Ponto de retomada: fase 2, modelagem do banco de dados. Nenhum código executável ainda.
 
-## Processo
-Conventional Commits, branches de funcionalidade e revisão por PR nas próximas fases. Cada entrega inclui testes, documentação e critérios de aceitação. Não marcar funcionalidade como pronta apenas por existir documentação. Publicação GHCR é entrega contínua, não hospedagem SaaS.
+## Fases
+- [x] 0. Repositório, licença MIT e workflow CI inicial (execução real pendente).
+- [x] 1. Documentação inicial: README, requisitos, regras, HLD, LLD e ADR (revisão contínua).
+- [ ] 2. Modelagem: ERD, entidades, cardinalidades, restrições, isolamento tenant, plano de migrations, contratos OpenAPI e modelagem de ameaças.
+- [ ] 3. Fundação: Java 21, Spring Boot, Maven, PostgreSQL, Flyway, Docker Compose, configuração externa, testes de integração e CI real.
+- [ ] 4. Identidade: empresas, usuários, JWT, RBAC, auditoria e testes de isolamento.
+- [ ] 5. Catálogo: produtos, variantes, categorias, fornecedores, unidades, fotos e testes.
+- [ ] 6. Estoque: locais, saldos, entradas, saídas, ajustes, transferências, concorrência e estoque mínimo.
+- [ ] 7. Validades: lotes opcionais, conferência física, FEFO, descarte, scheduler, alertas e testes de datas.
+- [ ] 8. Relatórios: PDF de validade com fotos, urgência e última conferência; estoque, movimentos, perdas; CSV na evolução.
+- [ ] 9. Integrações: API keys, escopos, revogação, idempotência, cancelamentos, devoluções e reconciliação.
+- [ ] 10. Interface de referência: conferência móvel, fotos, alertas sonoros e acessibilidade.
+- [ ] 11. Qualidade e release: testes ponta a ponta, revisão de segurança, desempenho, backup/restauração, documentação de instalação, publicação Docker no GHCR, tag e release v1.0.
+
+## Critério de conclusão
+Cada fase requer implementação aplicável, testes aprovados, documentação atualizada e evidência de commit/PR. A fase 0 representa somente configuração inicial do CI; sua validação real ocorre na fase 3. CD entrega imagens, não hospeda SaaS. ADRs propostos devem ser revisados antes da implementação correspondente.
+
+## Rotina de acompanhamento
+Ao concluir uma fase, atualizar este checklist no mesmo PR ou commit de encerramento, registrar evidências e pendências, e alterar o ponto de retomada para a próxima tarefa não concluída. Usar Conventional Commits e branches de funcionalidade com revisão por PR nas próximas fases.
