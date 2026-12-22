@@ -6,7 +6,7 @@ Open-source, self-hosted REST API for inventory, batch tracking and expiration m
 Evolução conceitual de um projeto acadêmico de controle de estoque para uma API reutilizável por diferentes segmentos comerciais. Cada organização instala e administra sua própria infraestrutura, sem dependência de um servidor do autor.
 
 ## Status
-A modelagem inicial foi aprovada e integrada à `main` ([PR #1](https://github.com/Jamersom-silva/StockFlow/pull/1)). A fundação Spring Boot está em desenvolvimento. Ainda não há endpoints de negócio, autenticação JWT/API Keys, monitoramento de validades ou release de produção.
+Modelagem e fundação aprovadas ([PR #1](https://github.com/Jamersom-silva/StockFlow/pull/1), [PR #2](https://github.com/Jamersom-silva/StockFlow/pull/2)). A etapa de identidade implementa empresas, membros, convites, JWT e auditoria; catálogo, estoque, validades, API keys e release de produção permanecem planejados.
 
 ## Funcionalidades planejadas
 - Catálogo com variantes, unidades e fotos opcionais.
@@ -38,7 +38,7 @@ docker compose ps
 curl http://localhost:8080/actuator/health
 ```
 
-A API atende apenas em localhost por padrão. PostgreSQL não é publicado na rede do host. O health retorna estado agregado; a documentação gerada fica em `/swagger-ui.html` e `/v3/api-docs` quando habilitada (não contém as 58 operações ainda não implementadas). Todas as rotas de negócio permanecem bloqueadas. Para parar: `docker compose down` (preserva os dados). Não use `down -v` em instalação com dados importantes.
+A API atende apenas em localhost por padrão. PostgreSQL não é publicado na rede do host. O health retorna estado agregado; a documentação gerada fica em `/swagger-ui.html` e `/v3/api-docs` quando habilitada (não contém as 58 operações ainda não implementadas). As operações de identidade estão disponíveis conforme autenticação e papel; rotas futuras permanecem bloqueadas. Consulte o [guia de identidade](docs/identity.md) para provisionar a primeira empresa e obter tokens. Para parar: `docker compose down` (preserva os dados). Não use `down -v` em instalação com dados importantes.
 
 Para desenvolver Java localmente, utilize JDK 21 e Maven 3.9.x; `mvn test` roda os testes isolados e `mvn verify` também exige Docker para Testcontainers. Veja [guia da fundação](docs/foundation.md).
 
@@ -50,6 +50,7 @@ Para desenvolver Java localmente, utilize JDK 21 e Maven 3.9.x; `mvn test` roda 
 - [Contratos da API](docs/api-contracts.md) · [OpenAPI inicial](docs/openapi.json)
 - [Segurança e ameaças](docs/security-design.md)
 - [Fundação técnica](docs/foundation.md)
+- [Identidade e autenticação](docs/identity.md)
 - [Roadmap](docs/roadmap.md)
 - [Decisões arquiteturais](docs/adr/0001-architecture.md)
 

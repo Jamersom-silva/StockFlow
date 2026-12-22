@@ -1,47 +1,76 @@
 package com.stockflow.shared.infrastructure.security;
 
+import com.stockflow.identity.application.IdentityFailure;
+import com.stockflow.identity.application.IdentityService;
+import com.stockflow.identity.infrastructure.security.AuthRateLimiter;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 
-/**
- * Segurança inicial fail-closed: somente saúde e documentação local opt-in.
- * Não implementa JWT, RBAC ou API Keys; nenhuma rota de negócio está liberada.
- */
-@Configuration(proxyBeanMethods = false)
-public class SecurityConfiguration {
+import java.util.List;
+import java.util.UUID;
 
+/** JWT stateless para identidade. Rotas futuras continuam negadas por padrão. */
+@Configuration(proxyBeanMethods=false)
+@ConditionalOnWebApplication(type=ConditionalOnWebApplication.Type.SERVLET)
+public class SecurityConfiguration {
     @Bean
-    SecurityFilterChain securityFilterChain(
-            HttpSecurity http,
+    SecurityFilterChain securityFilterChain(HttpSecurity http,JwtDecoder decoder,IdentityService identities,AuthRateLimiter limiter,
             @Value("${stockflow.docs.enabled:false}") boolean docsEnabled) throws Exception {
 
-        // API sem sessão. Não oferecemos formulário, login básico nem credenciais padrão.
-        http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        // Sem sessão, cookies de autenticação, formulário ou Basic. O fluxo de cookies da UI terá CSRF separado.
+        http.sessionManagement(session->session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
-                .requestCache(AbstractHttpConfigurer::disable);
+                .requestCache(AbstractHttpConfigurer::disable)
+                .csrf(AbstractHttpConfigurer::disable);
 
-        // CSRF permanece habilitado até definirmos autenticação e fluxo de cookies.
-        // A documentação usa apenas GET/HEAD; não autoriza operações de escrita.
-        http.authorizeHttpRequests(authorize -> {
-            authorize.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll();
-            if (docsEnabled) {
-                authorize.requestMatchers(HttpMethod.GET,
-                        "/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**")
-                        .permitAll();
-            }
+        http.addFilterBefore(new RequestSecurityFilter(limiter),BearerTokenAuthenticationFilter.class);
+        var entryPoint=(org.springframework.security.web.AuthenticationEntryPoint)(req,res,e)->
+                SecurityProblems.write(req,res,401,"INVALID_CREDENTIALS","Credenciais inválidas ou expiradas.");
+        http.exceptionHandling(errors->errors.authenticationEntryPoint(entryPoint)
+                .accessDeniedHandler((req,res,e)->SecurityProblems.write(req,res,403,"FORBIDDEN","Permissão insuficiente.")));
 
-            // Qualquer endpoint novo deve ter autorização explícita antes de ser utilizado.
+        // Depois da assinatura/claims, consultar associação vigente; não confiar em papel no token.
+        http.oauth2ResourceServer(resource->resource.authenticationEntryPoint(entryPoint)
+                .jwt(jwt->jwt.decoder(decoder).jwtAuthenticationConverter(token->{
+                    try {
+                        var principal=identities.current(UUID.fromString(token.getClaimAsString("tenant")),
+                                UUID.fromString(token.getSubject()));
+                        var version=token.getClaim("mv");
+                        if(!(version instanceof Number number) || number.longValue()!=principal.authVersion())
+                            throw IdentityFailure.invalidCredential();
+                        return UsernamePasswordAuthenticationToken.authenticated(principal,null,
+                                List.of(new SimpleGrantedAuthority("ROLE_"+principal.role().name())));
+                    } catch(IdentityFailure | IllegalArgumentException e) {
+                        throw new OAuth2AuthenticationException(new OAuth2Error("invalid_token"));
+                    }
+                })));
+
+        http.authorizeHttpRequests(authorize->{
+            authorize.requestMatchers(HttpMethod.GET,"/actuator/health").permitAll();
+            if(docsEnabled) authorize.requestMatchers(HttpMethod.GET,"/v3/api-docs","/v3/api-docs/**","/swagger-ui.html","/swagger-ui/**").permitAll();
+            authorize.requestMatchers(HttpMethod.POST,"/api/v1/auth/login","/api/v1/auth/refresh","/api/v1/auth/logout","/api/v1/auth/invitations/accept").permitAll();
+            authorize.requestMatchers(HttpMethod.GET,"/api/v1/me","/api/v1/company").authenticated();
+            authorize.requestMatchers(HttpMethod.PATCH,"/api/v1/company","/api/v1/memberships/*").hasRole("OWNER");
+            authorize.requestMatchers(HttpMethod.GET,"/api/v1/memberships").hasRole("OWNER");
+            authorize.requestMatchers(HttpMethod.POST,"/api/v1/memberships").hasRole("OWNER");
+            authorize.requestMatchers(HttpMethod.GET,"/api/v1/audit-events").hasAnyRole("OWNER","MANAGER");
             authorize.anyRequest().denyAll();
         });
-
         return http.build();
     }
 }

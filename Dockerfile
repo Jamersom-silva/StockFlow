@@ -11,7 +11,8 @@ RUN mvn --batch-mode --no-transfer-progress -DskipTests package
 FROM eclipse-temurin:21-jre-jammy
 WORKDIR /app
 RUN groupadd --system --gid 10001 stockflow \
-    && useradd --system --uid 10001 --gid 10001 --no-create-home stockflow
+    && useradd --system --uid 10001 --gid 10001 --no-create-home stockflow \
+    && mkdir -p /app/keys && chown 10001:10001 /app/keys && chmod 700 /app/keys
 COPY --from=build --chown=10001:10001 /build/target/stockflow.jar /app/stockflow.jar
 
 # Executar sem privilégios de root; porta externa é definida no Compose.

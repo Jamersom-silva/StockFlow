@@ -67,7 +67,34 @@ jobs:
           done
           curl --fail --silent http://localhost:18080/actuator/health | grep -q '"status":"UP"'
           curl --fail --silent http://localhost:18080/v3/api-docs | grep -q 'StockFlow REST API'
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:18080/api/v1/products)" = "403"
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:18080/api/v1/products)" = "401"
+          # Provisiona o OWNER localmente e confirma login no container real.
+          export STOCKFLOW_BOOTSTRAP_COMPANY_ID="$(cat /proc/sys/kernel/random/uuid)"
+          export STOCKFLOW_BOOTSTRAP_COMPANY_NAME="Smoke Test"
+          export STOCKFLOW_BOOTSTRAP_OWNER_EMAIL="smoke@example.com"
+          export STOCKFLOW_BOOTSTRAP_OWNER_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$STOCKFLOW_BOOTSTRAP_OWNER_PASSWORD"
+          docker compose run --rm -e STOCKFLOW_BOOTSTRAP_COMPANY_ID -e STOCKFLOW_BOOTSTRAP_COMPANY_NAME \
+            -e STOCKFLOW_BOOTSTRAP_OWNER_EMAIL -e STOCKFLOW_BOOTSTRAP_OWNER_PASSWORD api \
+            --spring.main.web-application-type=none --stockflow.bootstrap.enabled=true
+          python3 - <<'PYTHON'
+          import json, os, urllib.request
+          base = "http://localhost:18080/api/v1"
+          body = json.dumps({
+              "companyId": os.environ["STOCKFLOW_BOOTSTRAP_COMPANY_ID"],
+              "email": os.environ["STOCKFLOW_BOOTSTRAP_OWNER_EMAIL"],
+              "password": os.environ["STOCKFLOW_BOOTSTRAP_OWNER_PASSWORD"],
+          }).encode()
+          req = urllib.request.Request(base + "/auth/login", data=body, headers={"Content-Type":"application/json"})
+          with urllib.request.urlopen(req, timeout=15) as response:
+              token = json.load(response)["accessToken"]
+          req = urllib.request.Request(base + "/me", headers={"Authorization":"Bearer " + token})
+          with urllib.request.urlopen(req, timeout=15) as response:
+              identity = json.load(response)
+          assert identity["role"] == "OWNER"
+          assert identity["companyId"] == os.environ["STOCKFLOW_BOOTSTRAP_COMPANY_ID"]
+          PYTHON
+          unset STOCKFLOW_BOOTSTRAP_OWNER_PASSWORD
           # A limpeza é feita na próxima etapa, inclusive após falhas.
         env:
           COMPOSE_PROJECT_NAME: stockflow-ci

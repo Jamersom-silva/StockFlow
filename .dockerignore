@@ -7,3 +7,7 @@ target
 .env.*
 !.env.example
 docs
+secrets
+**/*.pk8
+**/*.pem
+**/*.key
