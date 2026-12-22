@@ -135,6 +135,22 @@ public class JdbcCatalogRepository implements CatalogRepository {
     @Override public boolean skuExists(UUID t,String sku,UUID except) {
         return count("SELECT count(*) FROM variants WHERE tenant_id=? AND lower(sku)=lower(?) AND id IS DISTINCT FROM ?",t,sku,except)>0;
     }
+    // A trava de tenant já foi adquirida no caso de uso; checagens não competem com movimentações.
+    @Override public boolean productHasBatches(UUID t,UUID p) {
+        return count("SELECT count(*) FROM batches b JOIN variants v ON v.tenant_id=b.tenant_id AND v.id=b.variant_id WHERE b.tenant_id=? AND v.product_id=?",t,p)>0;
+    }
+    private boolean productStock(UUID t,UUID p,boolean positiveOnly) {
+        return count("SELECT count(*) FROM stock_positions s JOIN variants v ON v.tenant_id=s.tenant_id AND v.id=s.variant_id WHERE s.tenant_id=? AND v.product_id=?"+(positiveOnly?" AND s.quantity>0":""),t,p)>0 ||
+                count("SELECT count(*) FROM minimum_stock_policies m JOIN variants v ON v.tenant_id=m.tenant_id AND v.id=m.variant_id WHERE m.tenant_id=? AND v.product_id=? AND m.minimum_quantity>0",t,p)>0;
+    }
+    @Override public boolean productHasStockHistoryOrPolicy(UUID t,UUID p) {return productStock(t,p,false);}
+    @Override public boolean productHasPositiveStockOrPolicy(UUID t,UUID p) {return productStock(t,p,true);}
+    private boolean variantStock(UUID t,UUID v,boolean positiveOnly) {
+        return count("SELECT count(*) FROM stock_positions WHERE tenant_id=? AND variant_id=?"+(positiveOnly?" AND quantity>0":""),t,v)>0 ||
+                count("SELECT count(*) FROM minimum_stock_policies WHERE tenant_id=? AND variant_id=? AND minimum_quantity>0",t,v)>0;
+    }
+    @Override public boolean variantHasStockHistoryOrPolicy(UUID t,UUID v) {return variantStock(t,v,false);}
+    @Override public boolean variantHasPositiveStockOrPolicy(UUID t,UUID v) {return variantStock(t,v,true);}
     @Override public Optional<ImageRef> image(UUID t,UUID p) {
         return one("SELECT * FROM product_images WHERE tenant_id=? AND product_id=?",(r,n)->new ImageRef(r.getObject("id",UUID.class),
                 r.getObject("product_id",UUID.class),r.getObject("object_key",UUID.class),r.getString("mime_type"),r.getInt("size_bytes"),r.getString("checksum")),t,p);

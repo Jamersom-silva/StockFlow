@@ -76,6 +76,13 @@ public class SecurityConfiguration {
             authorize.requestMatchers(HttpMethod.PATCH,"/api/v1/categories/*","/api/v1/suppliers/*","/api/v1/products/*","/api/v1/variants/*").hasAnyRole("OWNER","MANAGER");
             authorize.requestMatchers(HttpMethod.PUT,"/api/v1/products/*/image").hasAnyRole("OWNER","MANAGER");
             authorize.requestMatchers(HttpMethod.DELETE,"/api/v1/products/*/image").hasAnyRole("OWNER","MANAGER");
+            // Estoque: tipos de movimento têm autorização adicional no caso de uso.
+            authorize.requestMatchers(HttpMethod.GET,"/api/v1/locations","/api/v1/batches","/api/v1/batches/*",
+                    "/api/v1/inventory","/api/v1/movements","/api/v1/movements/*","/api/v1/variants/*/minimum-stock/*").authenticated();
+            authorize.requestMatchers(HttpMethod.POST,"/api/v1/movements","/api/v1/batches").hasAnyRole("OWNER","MANAGER","OPERATOR");
+            authorize.requestMatchers(HttpMethod.POST,"/api/v1/locations","/api/v1/movements/*/reversals").hasAnyRole("OWNER","MANAGER");
+            authorize.requestMatchers(HttpMethod.PATCH,"/api/v1/locations/*").hasAnyRole("OWNER","MANAGER");
+            authorize.requestMatchers(HttpMethod.PUT,"/api/v1/variants/*/minimum-stock/*").hasAnyRole("OWNER","MANAGER");
             authorize.anyRequest().denyAll();
         });
         return http.build();

@@ -102,7 +102,9 @@ jobs:
           req = urllib.request.Request(base+"/products",data=product,headers={**auth,"Content-Type":"application/json"})
           with urllib.request.urlopen(req,timeout=15) as response:
               assert response.status == 201
-              product_id = json.load(response)["id"]
+              created = json.load(response)
+              product_id = created["id"]
+              variant_id = created["variants"][0]["id"]
           def chunk(kind, data):
               return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data))
           png = b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",1,1,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(b"\x00\xff\x00\x00"))+chunk(b"IEND",b"")
@@ -118,6 +120,27 @@ jobs:
           req = urllib.request.Request(path,headers=auth,method="DELETE")
           with urllib.request.urlopen(req,timeout=15) as response:
               assert response.status == 204
+
+          # Confirma a migração V4, a baixa de saldo e a repetição segura do mesmo pedido.
+          with urllib.request.urlopen(urllib.request.Request(base+"/locations",headers=auth),timeout=15) as response:
+              locations = json.load(response)["items"]
+          location_id = next(item["id"] for item in locations if item["name"] == "Principal")
+          def movement(kind, quantity, key):
+              body = json.dumps({"type":kind,"variantId":variant_id,"locationId":location_id,
+                                 "quantity":quantity,"reason":"Smoke test"}).encode()
+              req = urllib.request.Request(base+"/movements",data=body,headers={
+                  **auth,"Content-Type":"application/json","Idempotency-Key":key})
+              with urllib.request.urlopen(req,timeout=15) as response:
+                  assert response.status == 201
+                  return json.load(response)
+          movement("IN","5",str(uuid.uuid4()))
+          key = str(uuid.uuid4())
+          first = movement("OUT","2",key)
+          assert movement("OUT","2",key) == first
+          path = base+"/inventory?variantId="+variant_id+"&locationId="+location_id
+          with urllib.request.urlopen(urllib.request.Request(path,headers=auth),timeout=15) as response:
+              positions = json.load(response)["items"]
+          assert len(positions) == 1 and positions[0]["quantity"] == "3"
 
           PYTHON
           unset STOCKFLOW_BOOTSTRAP_OWNER_PASSWORD

@@ -1,6 +1,6 @@
 # StockFlow — Modelo de domínio e persistência v0.3
 
-Status: modelagem aprovada. V1 (fundação), V2 (identidade, associação, convites, sessões e auditoria) e V3 (catálogo e metadados de imagens) implementadas; demais migrations planejadas. A versão efetiva de associação (`auth_version`) invalida JWTs após desativação/reativação; `rotated_at` permite detectar replay de refresh.
+Status: modelagem aprovada. V1 (fundação), V2 (identidade, associação, convites, sessões e auditoria), V3 (catálogo e metadados de imagens) e V4 (locais, lotes, posições, movimentos, idempotência manual e mínimo de estoque) implementadas; demais migrations planejadas. A versão efetiva de associação (`auth_version`) invalida JWTs após desativação/reativação; `rotated_at` permite detectar replay de refresh.
 
 ## 1. Conceitos e fronteiras
 
@@ -63,7 +63,7 @@ Relações tenant de tabelas dependentes omitidas acima para legibilidade; todas
 | variants | id, tenant_id, product_id, sku, barcode opcional, base_unit, fractional_allowed, attributes JSONB, active; UNIQUE(tenant_id, sku); SKU normalizado por trim e comparação case-insensitive; índice por barcode; barcode não precisa ser único, busca pode retornar candidatos |
 | product_images | id, tenant_id, product_id UNIQUE dentro do tenant, object_key, mime_type, size_bytes, checksum, created_at; referência a arquivo validado |
 | locations | id, tenant_id, name, active; UNIQUE(tenant_id, name normalizado) |
-| batches | id, tenant_id, variant_id, lot_code, supplier_id opcional, manufactured_on DATE opcional, expires_on DATE opcional, created_at; UNIQUE(tenant_id, variant_id, lot_code); CHECK validade >= fabricação quando ambas preenchidas |
+| batches | id, tenant_id, variant_id, lot_code, supplier_id opcional, manufactured_on DATE opcional, expires_on DATE opcional, created_at; UNIQUE(tenant_id, variant_id, lower(lot_code)); CHECK validade >= fabricação quando ambas preenchidas |
 | expiration_policies | tenant_id, product_id (PK), preventive_days, attention_days, urgent_days, critical_days, stale_days; limites inteiros não negativos e estritamente decrescentes; ausência = configuração da empresa |
 | minimum_stock_policies | tenant_id, variant_id, location_id (PK), minimum_quantity; não negativo; somente para saldo gerenciado |
 
@@ -74,13 +74,13 @@ Atributos de datas de criação/alteração e status serão incluídos conforme 
 | Tabela | Campos de negócio / restrições |
 |---|---|
 | stock_positions | id, tenant_id, variant_id, location_id, batch_id opcional, quantity NUMERIC(19,6), version, updated_at; CHECK quantity >= 0; UNIQUE NULLS NOT DISTINCT(tenant_id, variant_id, location_id, batch_id) |
-| movements | id, tenant_id, type (IN, OUT, ADJUST, TRANSFER, DISCARD, RETURN, REVERSAL), reason, occurred_at (instante do registro), actor_type, actor_id, external_reference opcional, reverses_movement_id opcional |
+| movements | id, tenant_id, type (IN, OUT, ADJUST, TRANSFER, DISCARD, RETURN (planejado V6), REVERSAL), reason, occurred_at (instante do registro), actor_type, actor_id, external_reference (planejado V6), reverses_movement_id opcional |
 | movement_lines | id, tenant_id, movement_id, position_id, delta NUMERIC(19,6) diferente de zero, quantity_before/after não negativas, allocation (EXPLICIT, FEFO_ASSUMED, NOT_APPLICABLE); after = before + delta |
 | inspections | id, tenant_id, variant_id, location_id, batch_id opcional, observed_quantity NUMERIC(19,6) >= 0, observed_at (servidor), observed_by_user_id, notes; registros imutáveis, correção por nova conferência |
 | alerts | id, tenant_id, type (EXPIRATION, LOW_STOCK), variant_id, location_id, batch_id opcional, severity, state (OPEN, ACKNOWLEDGED, RESOLVED), episode, opened_at, updated_at, acknowledged_at/by, resolved_at/by, evidence_source, evidence_at |
 | api_keys | id, tenant_id, label, scopes, active, created_by_user_id, last_used_at; identidade lógica de integração estável | 
 | api_key_credentials | id, tenant_id, api_key_id, public_id UNIQUE, secret_hash, expires_at, revoked_at; versões de credencial para rotação |
-| idempotency_records | tenant_id, principal_type, principal_id, operation, idempotency_key (PK composta), request_hash, response_status, result_refs, created_at; evento externo adicional com UNIQUE(tenant_id, integration_id, external_event_id) quando aplicável, preservado junto com os movimentos; principal e referências verificados no caso de uso |
+| idempotency_records | tenant_id, principal_type, principal_id, operation, idempotency_key (PK composta), request_hash, response_status, movement_id (referência ao resultado nesta fase), created_at; evento externo adicional com UNIQUE(tenant_id, integration_id, external_event_id) quando aplicável, preservado junto com os movimentos; principal e referências verificados no caso de uso |
 | audit_events | id, tenant_id, actor_type, actor_id, action, resource_type, resource_id, request_id, occurred_at, metadata JSONB sanitizado; append-only |
 
 - IDs UUID; coluna tenant_id NOT NULL nas tabelas de negócio; PK id e UNIQUE(tenant_id,id). Referências entre tabelas de tenant usam FK composta (tenant_id, id referenciado), inclusive variante/lote: FK (tenant_id, variant_id, batch_id) para combinação única do lote. Usuários globais acessam dados por membership, não por FK de usuário sozinho.
@@ -90,10 +90,10 @@ Atributos de datas de criação/alteração e status serão incluídos conforme 
 ## 4. Consistência de estoque
 
 1. Autenticar e validar empresa, permissão, variante(s), unidade, lote(s), local(is), quantidade e motivo.
-2. Na mesma transação, criar posições ausentes com inserção tolerante a conflito, bloqueá-las em ordem estável por chave; para FEFO serializar o conjunto de posições de uma variante/local, inclusive inserções de novos lotes, com trava de uma chave de coordenação estável (inicialmente linha da variante).
+2. Na mesma transação, criar posições ausentes com inserção tolerante a conflito, bloqueá-las em ordem estável por chave; para FEFO serializar o conjunto de posições de uma variante/local, inclusive inserções de novos lotes, com trava de uma chave de coordenação estável (V4: linha do tenant com FOR UPDATE, compartilhada com identidade e catálogo; posições também travadas e versionadas).
 3. Recalcular saldo sob a trava; rejeitar operação insuficiente (409). Transferências entram e saem na mesma transação; deltas de transferência somam zero.
 4. Persistir movimento, linhas, saldo e evento de auditoria; rollback integral em falha. Não atualizar saldo via CRUD de produto.
-5. Reversões guardam referência ao original; validar quantidade cumulativa revertida, lote, elegibilidade de retorno e disponibilidade; não editar/apagar histórico. Devolução de lote vencido vai para descarte/segregação, nunca libera venda.
+5. Reversões guardam referência ao original; validar quantidade cumulativa revertida, lote, elegibilidade de retorno e disponibilidade; não editar/apagar histórico. Reposição de lote vencido por reversão é bloqueada na V4; ajuste/descarte ou segregação física explícitos são necessários. Devoluções externas entram na V6.
 6. Integrações: usar chave de idempotência e identificador externo estáveis; serializar disputa com constraint única e comparar hash de payload normalizado. Repetição idêntica devolve resultado original, divergência gera 409. Após revogação/rotação de chave, identificar a integração por principal estável (api_keys.id preservado; credenciais versionadas separadamente), para que a deduplicação não reinicie.
 
 ### FEFO e conferência
@@ -121,12 +121,12 @@ Nomes/ordens exatos serão definidos conforme implementação; migrations public
 ## 6. Aceitação da modelagem
 
 - [x] Catálogo: tenant A não referencia categoria/produto/variante de tenant B por API; FK composta validada.
-- [ ] Estoque: lote de outra variante é rejeitado.
-- [ ] Tecido admite 2,500 m; produto por unidade não admite fração.
-- [ ] Variante sem lote tem somente uma posição por local; duas vendas concorrentes não deixam saldo negativo.
+- [x] Estoque: lote de outra variante é rejeitado.
+- [x] Tecido admite 2,500 m; produto por unidade não admite fração.
+- [x] Variante sem lote tem somente uma posição por local; duas vendas concorrentes não deixam saldo negativo.
 - [ ] Conferência sem PDV não inventa saldo gerenciado; divergência é apresentada e reconciliada.
 - [ ] Limites de validade no fuso da empresa e alerta reexecutado sem duplicação.
-- [ ] Transferência e reversão auditáveis, idempotência não duplica movimento.
+- [x] Transferência e reversão auditáveis, idempotência manual não duplica movimento.
 - [ ] PDF respeita tenant, origem da quantidade, data de emissão e última conferência.
 
 Referências: [PostgreSQL — Constraints](https://www.postgresql.org/docs/16/ddl-constraints.html), [Explicit Locking](https://www.postgresql.org/docs/16/explicit-locking.html).

@@ -26,6 +26,12 @@ public interface CatalogRepository {
     void insertVariant(UUID tenant, Variant variant);
     void updateVariant(UUID tenant, Variant variant);
     boolean skuExists(UUID tenant, String sku, UUID except);
+    // Proteções introduzidas junto ao ledger; preservar unidade, rastreio e histórico.
+    boolean productHasBatches(UUID tenant,UUID product);
+    boolean productHasStockHistoryOrPolicy(UUID tenant,UUID product);
+    boolean productHasPositiveStockOrPolicy(UUID tenant,UUID product);
+    boolean variantHasStockHistoryOrPolicy(UUID tenant,UUID variant);
+    boolean variantHasPositiveStockOrPolicy(UUID tenant,UUID variant);
     Optional<ImageRef> image(UUID tenant, UUID product);
     void putImage(UUID tenant, ImageRef image);
     void deleteImage(UUID tenant, UUID product);

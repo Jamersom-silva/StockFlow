@@ -1,6 +1,6 @@
 # StockFlow — Checklist mestre
 
-Atualizado em 2026-12-22. Ponto de retomada: fase 5 (etapa 06 do chat), catálogo. Identidade aprovada e incorporada à main no PR #3.
+Atualizado em 2026-12-22. Ponto de retomada: fase 6 (etapa 07 do chat), estoque. Catálogo aprovado e incorporado à main no PR #4.
 
 ## Fases
 - [x] 0. Repositório, licença MIT e workflow CI inicial (validado na fase 3).
@@ -8,7 +8,7 @@ Atualizado em 2026-12-22. Ponto de retomada: fase 5 (etapa 06 do chat), catálog
 - [x] 2. Modelagem: ERD, entidades, cardinalidades, restrições, isolamento tenant, plano de migrations, contratos OpenAPI e modelagem de ameaças.
 - [x] 3. Fundação: Java 21, Spring Boot, Maven, PostgreSQL, Flyway, Docker Compose, configuração externa, testes de integração e CI real.
 - [x] 4. Identidade: empresas, usuários, JWT, RBAC, auditoria e testes de isolamento.
-- [ ] 5. Catálogo: produtos, variantes, categorias, fornecedores, unidades, fotos e testes.
+- [x] 5. Catálogo: produtos, variantes, categorias, fornecedores, unidades, fotos e testes.
 - [ ] 6. Estoque: locais, saldos, entradas, saídas, ajustes, transferências, concorrência e estoque mínimo.
 - [ ] 7. Validades: lotes opcionais, conferência física, FEFO, descarte, scheduler, alertas e testes de datas.
 - [ ] 8. Relatórios: PDF de validade com fotos, urgência e última conferência; estoque, movimentos, perdas; CSV na evolução.
@@ -43,8 +43,16 @@ Atualizado em 2026-12-22. Ponto de retomada: fase 5 (etapa 06 do chat), catálog
 - [x] 17 operações REST de catálogo, filtros, paginação e RBAC; produto com variante inicial transacional.
 - [x] Arquivamento lógico, SKU e categoria únicos por empresa, unidade/fração e atributos, upload JPEG/PNG validado.
 - [x] Testes de segurança HTTP, isolamento, invariantes e fotos versionados; smoke Compose ampliado.
-- [ ] CI e revisão do PR de catálogo antes de iniciar estoque. Locais, saldos, regras de imutabilidade após primeira movimentação e lote serão implementados na fase 6.
+- [x] [PR #4](https://github.com/Jamersom-silva/StockFlow/pull/4) incorporado; [CI de catálogo](https://github.com/Jamersom-silva/StockFlow/actions/runs/51178746729) aprovado.
 - [ ] Antes da v1.0: teste de restauração coordenada banco/fotos, quotas e retenção/limpeza de arquivos órfãos.
+
+## Checkpoint da fase 6 (etapa 07 do chat)
+- [x] Migration V4: locais (incluindo padrão/backfill), lotes, posições, movimentos, linhas, idempotência manual e políticas de mínimo.
+- [x] 13 operações de estoque: entradas/saídas/ajustes/transferências/descartes, reversões, FEFO, consulta paginada.
+- [x] RBAC, proteção contra saldo negativo, histórico append-only, guarda de catálogo, idempotência e concorrência.
+- [x] Testes locais e de integração versionados, smoke Docker ampliado, contrato e guia de uso atualizados.
+- [ ] CI e revisão do PR de estoque antes de iniciar conferências, políticas de validade e alertas.
+- [ ] Antes da v1.0: benchmark de contenção por tenant, política de retenção de idempotência e testes de restauração. V5 adicionará invariantes de observações/alertas e reavaliação imediata de estoque/validade.
 
 ## Critério de conclusão
 Cada fase requer implementação aplicável, testes aprovados, documentação atualizada e evidência de commit/PR. A fase 0 representa somente configuração inicial do CI; sua validação real ocorre na fase 3. CD entrega imagens, não hospeda SaaS. ADRs propostos devem ser revisados antes da implementação correspondente.

@@ -1,6 +1,6 @@
 # StockFlow — Arquitetura de segurança e modelagem de ameaças
 
-Status: identidade implementada na etapa 05 e catálogo na etapa 06; demais módulos planejados. Não há certificação ou garantia de segurança; revisão antes da v1.0.
+Status: identidade implementada na etapa 05, catálogo na etapa 06 e estoque na etapa 07; demais módulos planejados. Não há certificação ou garantia de segurança; revisão antes da v1.0.
 
 ## 1. Limites de confiança
 
@@ -58,6 +58,8 @@ Escopos de integração distintos do RBAC: catalog:read (produtos, categorias e 
 - Upload PNG/JPEG: 5 MiB e no máximo 16 megapixels de entrada; verificar formato real e dimensões antes de decodificar, subamostrar a até 2048 px no maior lado, reencodar pixels e remover metadados originais. Uma operação de upload concorrente por instância; rejeitar SVG, executáveis, caminhos fornecidos pelo usuário e conteúdo inválido. Caminho gerado pelo servidor, fora de diretório público; autorização em todo download. Escrita temporária + publicação atômica no volume; remoção do arquivo anterior após commit e remoção da nova foto em rollback conhecido. Crash/commit desconhecido pode deixar órfãos; reconciliação, quota e recuperação coordenada devem ser testadas antes da v1.0.
 - PDF gerado apenas de dados consultados e imagens locais autorizadas; não buscar URLs arbitrárias. Limite inicial proposto de 1.000 linhas, limite de datas/páginas e timeout; acima do limite orientar filtros menores (posteriormente job assíncrono). CSV neutraliza células que possam ser interpretadas como fórmulas.
 - Swagger disponível em desenvolvimento; produção desabilitado ou protegido por configuração. Actuator expõe somente health mínimo autorizado à rede de monitoramento, sem detalhes sensíveis. Produção sem stack trace em erro, sem logs de corpo/token, requestId para correlação.
+
+Controle V4: escritas de estoque, identidade e catálogo serializadas por linha da empresa; FKs compostas, posição única inclusive lote NULL, CHECK de saldo não negativo e ledger/idempotência append-only. Idempotência manual é por tenant/usuário/operação; replay idêntico não altera saldo. Alertas, chaves de integração e análise de contenção/throughput permanecem planejados.
 
 ## 5. Registro de ameaças e testes
 
