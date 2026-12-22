@@ -16,41 +16,76 @@ concurrency:
 
 jobs:
   verify:
-    name: Java 21 build and tests
+    name: Java 21 build, tests and Docker smoke
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: Check project foundation
-        id: foundation
-        shell: bash
-        run: |
-          if [[ -f pom.xml ]]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Maven project not initialized; build and tests are not yet available."
-            echo "CI foundation only: Maven build and tests not executed (pom.xml missing)." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
+      # Desde a fundação, a ausência de pom.xml é erro, não sucesso silencioso.
       - name: Set up Java 21
-        if: steps.foundation.outputs.ready == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
 
+      # Valida o contrato de planejamento separadamente dos controllers implementados.
+      - name: Validate OpenAPI contract
+        run: |
+          python3 -m venv "$RUNNER_TEMP/openapi-lint"
+          "$RUNNER_TEMP/openapi-lint/bin/pip" install --disable-pip-version-check openapi-spec-validator==0.7.2
+          "$RUNNER_TEMP/openapi-lint/bin/python" -m openapi_spec_validator docs/openapi.json
+
+      # Surefire e Failsafe: unitários e integração com PostgreSQL via Testcontainers.
       - name: Build and verify
-        if: steps.foundation.outputs.ready == 'true'
         run: mvn --batch-mode --no-transfer-progress clean verify
 
+      # O smoke test usa credenciais efêmeras apenas no runner, sem secrets de produção.
+      - name: Validate installation with Docker Compose
+        shell: bash
+        run: |
+          export POSTGRES_BOOTSTRAP_PASSWORD="$(openssl rand -hex 32)"
+          export STOCKFLOW_DB_PASSWORD="$(openssl rand -hex 32)"
+          export STOCKFLOW_MIGRATION_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$POSTGRES_BOOTSTRAP_PASSWORD"
+          echo "::add-mask::$STOCKFLOW_DB_PASSWORD"
+          echo "::add-mask::$STOCKFLOW_MIGRATION_PASSWORD"
+          export STOCKFLOW_DOCS_ENABLED=true
+          export STOCKFLOW_PORT=18080
+          docker compose config --quiet
+          docker compose up --build -d
+          # Aguarda o Spring Boot após a inicialização do banco.
+          for attempt in {1..60}; do
+            if curl --fail --silent http://localhost:18080/actuator/health | grep -q '"status":"UP"'; then
+              break
+            fi
+            sleep 2
+          done
+          curl --fail --silent http://localhost:18080/actuator/health | grep -q '"status":"UP"'
+          curl --fail --silent http://localhost:18080/v3/api-docs | grep -q 'StockFlow REST API'
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:18080/api/v1/products)" = "403"
+          # A limpeza é feita na próxima etapa, inclusive após falhas.
+        env:
+          COMPOSE_PROJECT_NAME: stockflow-ci
+
+      - name: Remove disposable smoke environment
+        if: always()
+        env:
+          COMPOSE_PROJECT_NAME: stockflow-ci
+          # Compose exige variáveis até para 'down'; placeholders não criam credenciais.
+          POSTGRES_BOOTSTRAP_PASSWORD: cleanup-only
+          STOCKFLOW_DB_PASSWORD: cleanup-only
+          STOCKFLOW_MIGRATION_PASSWORD: cleanup-only
+        run: |
+          docker compose logs --tail=100 api db || true
+          docker compose down --volumes --remove-orphans
+
       - name: Upload test reports
-        if: always() && steps.foundation.outputs.ready == 'true'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-reports
