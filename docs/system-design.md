@@ -40,11 +40,15 @@ sequenceDiagram
 ## Persistência e consistência
 Banco compartilhado com tenant_id, chaves e referências compostas por tenant, consultas escopadas e testes negativos. RLS será avaliado como defesa adicional. Saldo e movimento na mesma transação; bloqueio de linhas ou atualização condicional, ordem estável para transferências. Idempotência com restrição única por tenant e integração. Scheduler usa atualização idempotente e recuperação após reinício.
 
-## Contratos iniciais
-/api/v1/auth/login; /products; /products/{id}/image; /locations; /batches; /inventory; /movements; /inspections; /alerts; /reports/expirations; /api-keys. Paginação, erros Problem Details e validação de autorização. Contratos detalhados pendentes.
+## Modelagem detalhada (proposta v0.3)
+- [Modelo de domínio e persistência](data-model.md): entidades, ERD, integridade e migrations planejadas.
+- [Contratos REST](api-contracts.md) e [OpenAPI inicial](openapi.json): 58 operações, schemas e erros. Contratos revisados por módulo antes de implementação.
+- [Segurança e ameaças](security-design.md): RBAC, identidade de integração, limites e cenários de teste.
+
+O produto pode ter estoque gerenciado desativado e validade habilitada. Nesse caso, conferências são evidência física, sem saldo fictício. No modo gerenciado, ambas as quantidades permanecem distintas.
 
 ## Operação
 Docker Compose com API e PostgreSQL, volumes de banco e imagens, configuração por ambiente. PDFBox proposto para PDF; relatórios grandes terão limites e estratégia assíncrona se necessário. CI existente; CD futuro publica imagem versionada no GHCR. Sem servidor central obrigatório.
 
 ## Pendências
-ERD, contratos OpenAPI detalhados, ameaça e segurança, testes de carga, estratégia de backup/restauração e política de retenção. Nenhum componente de aplicação implementado ainda.
+Revisão da modelagem v0.3, completar contratos por módulo, validar OpenAPI com linter, testes de carga, validação de RLS, procedimento de backup/restauração e política de retenção. Nenhum componente de aplicação implementado ainda.
