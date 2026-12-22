@@ -1,6 +1,6 @@
 # StockFlow — Arquitetura de segurança e modelagem de ameaças
 
-Status: identidade implementada na etapa 05; demais módulos planejados. Não há certificação ou garantia de segurança; revisão antes da v1.0.
+Status: identidade implementada na etapa 05 e catálogo na etapa 06; demais módulos planejados. Não há certificação ou garantia de segurança; revisão antes da v1.0.
 
 ## 1. Limites de confiança
 
@@ -55,7 +55,7 @@ Escopos de integração distintos do RBAC: catalog:read (produtos, categorias e 
 - Propagar contexto explicitamente para tarefas internas; scheduler enumera empresas ativas com identidade de sistema e processa uma empresa por transação. Não depender de ThreadLocal sem limpeza em pools/async.
 - Avaliar RLS como camada adicional antes do release: papel de execução não proprietário e sem BYPASSRLS; contexto transacional (SET LOCAL) testado com pool, sem variável herdada entre transações. Até validação, não anunciar proteção RLS.
 - DTOs com allowlist de campos e validação; não aceitar entidades JPA como entrada. Respostas não expõem password_hash, digest, object_key interno ou credenciais; IDs de objeto de outro tenant retornam 404 para não revelar existência.
-- Upload PNG/JPEG, proposta 5 MiB e no máximo 16 megapixels; decodificar/verificar formato real, reencodar imagem e remover metadados; limitar trabalho de decodificação; rejeitar SVG, executáveis, caminhos fornecidos pelo usuário e conteúdo inválido. Caminho gerado pelo servidor, fora de diretório público; autorização em todo download. Escrita temporária + publicação segura e limpeza de órfãos; banco e volume não formam uma transação atômica, por isso recuperação deve ser testada.
+- Upload PNG/JPEG: 5 MiB e no máximo 16 megapixels de entrada; verificar formato real e dimensões antes de decodificar, subamostrar a até 2048 px no maior lado, reencodar pixels e remover metadados originais. Uma operação de upload concorrente por instância; rejeitar SVG, executáveis, caminhos fornecidos pelo usuário e conteúdo inválido. Caminho gerado pelo servidor, fora de diretório público; autorização em todo download. Escrita temporária + publicação atômica no volume; remoção do arquivo anterior após commit e remoção da nova foto em rollback conhecido. Crash/commit desconhecido pode deixar órfãos; reconciliação, quota e recuperação coordenada devem ser testadas antes da v1.0.
 - PDF gerado apenas de dados consultados e imagens locais autorizadas; não buscar URLs arbitrárias. Limite inicial proposto de 1.000 linhas, limite de datas/páginas e timeout; acima do limite orientar filtros menores (posteriormente job assíncrono). CSV neutraliza células que possam ser interpretadas como fórmulas.
 - Swagger disponível em desenvolvimento; produção desabilitado ou protegido por configuração. Actuator expõe somente health mínimo autorizado à rede de monitoramento, sem detalhes sensíveis. Produção sem stack trace em erro, sem logs de corpo/token, requestId para correlação.
 

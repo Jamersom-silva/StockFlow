@@ -35,6 +35,11 @@ spring:
   jackson:
     deserialization:
       fail-on-unknown-properties: true
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+      file-size-threshold: 0
   lifecycle:
     timeout-per-shutdown-phase: 20s
 
@@ -60,6 +65,8 @@ stockflow:
   security:
     key-file: ${STOCKFLOW_JWT_KEY_FILE:secrets/jwt/private.pk8}
     initialize-key: ${STOCKFLOW_JWT_INITIALIZE:false}
+  catalog:
+    image-directory: ${STOCKFLOW_IMAGE_DIRECTORY:secrets/images}
   bootstrap:
     enabled: false
 

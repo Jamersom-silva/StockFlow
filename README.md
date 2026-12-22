@@ -6,10 +6,10 @@ Open-source, self-hosted REST API for inventory, batch tracking and expiration m
 Evolução conceitual de um projeto acadêmico de controle de estoque para uma API reutilizável por diferentes segmentos comerciais. Cada organização instala e administra sua própria infraestrutura, sem dependência de um servidor do autor.
 
 ## Status
-Modelagem e fundação aprovadas ([PR #1](https://github.com/Jamersom-silva/StockFlow/pull/1), [PR #2](https://github.com/Jamersom-silva/StockFlow/pull/2)). A etapa de identidade implementa empresas, membros, convites, JWT e auditoria; catálogo, estoque, validades, API keys e release de produção permanecem planejados.
+Modelagem, fundação e identidade aprovadas ([PR #1](https://github.com/Jamersom-silva/StockFlow/pull/1), [PR #2](https://github.com/Jamersom-silva/StockFlow/pull/2), [PR #3](https://github.com/Jamersom-silva/StockFlow/pull/3)). A etapa de catálogo acrescenta produtos, variantes, categorias, fornecedores e fotografias privadas. Estoque, validades, API keys e release de produção permanecem planejados.
 
-## Funcionalidades planejadas
-- Catálogo com variantes, unidades e fotos opcionais.
+## Funcionalidades implementadas e planejadas
+- Catálogo com variantes, unidades e fotos opcionais (implementado).
 - Estoque multiempresa e múltiplos locais, movimentações auditáveis.
 - Lotes e validades opcionais, conferência física manual, alertas configuráveis.
 - Relatórios PDF de validade com foto, produto, lote, quantidade, urgência e última conferência.
@@ -38,7 +38,7 @@ docker compose ps
 curl http://localhost:8080/actuator/health
 ```
 
-A API atende apenas em localhost por padrão. PostgreSQL não é publicado na rede do host. O health retorna estado agregado; a documentação gerada fica em `/swagger-ui.html` e `/v3/api-docs` quando habilitada (não contém as 58 operações ainda não implementadas). As operações de identidade estão disponíveis conforme autenticação e papel; rotas futuras permanecem bloqueadas. Consulte o [guia de identidade](docs/identity.md) para provisionar a primeira empresa e obter tokens. Para parar: `docker compose down` (preserva os dados). Não use `down -v` em instalação com dados importantes.
+A API atende apenas em localhost por padrão. PostgreSQL não é publicado na rede do host. O health retorna estado agregado; a documentação gerada fica em `/swagger-ui.html` e `/v3/api-docs` quando habilitada (exibe os controllers implementados; o contrato de planejamento contém 58 operações). Identidade e catálogo estão disponíveis conforme autenticação e papel; rotas futuras permanecem bloqueadas. Consulte o [guia de identidade](docs/identity.md) para provisionar a primeira empresa e obter tokens. Consulte o [guia de catálogo](docs/catalog.md) para criar produtos e fotos. Preserve os volumes `postgres-data`, `jwt-keys` e `product-images` para backup. Para parar: `docker compose down` (preserva os dados). Não use `down -v` em instalação com dados importantes.
 
 Para desenvolver Java localmente, utilize JDK 21 e Maven 3.9.x; `mvn test` roda os testes isolados e `mvn verify` também exige Docker para Testcontainers. Veja [guia da fundação](docs/foundation.md).
 
@@ -51,6 +51,7 @@ Para desenvolver Java localmente, utilize JDK 21 e Maven 3.9.x; `mvn test` roda 
 - [Segurança e ameaças](docs/security-design.md)
 - [Fundação técnica](docs/foundation.md)
 - [Identidade e autenticação](docs/identity.md)
+- [Catálogo de produtos e fotos](docs/catalog.md)
 - [Roadmap](docs/roadmap.md)
 - [Decisões arquiteturais](docs/adr/0001-architecture.md)
 

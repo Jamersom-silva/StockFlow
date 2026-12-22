@@ -78,7 +78,7 @@ jobs:
             -e STOCKFLOW_BOOTSTRAP_OWNER_EMAIL -e STOCKFLOW_BOOTSTRAP_OWNER_PASSWORD api \
             --spring.main.web-application-type=none --stockflow.bootstrap.enabled=true
           python3 - <<'PYTHON'
-          import json, os, urllib.request
+          import json, os, urllib.request, struct, zlib, uuid
           base = "http://localhost:18080/api/v1"
           body = json.dumps({
               "companyId": os.environ["STOCKFLOW_BOOTSTRAP_COMPANY_ID"],
@@ -93,6 +93,32 @@ jobs:
               identity = json.load(response)
           assert identity["role"] == "OWNER"
           assert identity["companyId"] == os.environ["STOCKFLOW_BOOTSTRAP_COMPANY_ID"]
+          # Confirma catálogo e volume de imagens no container (não apenas na JVM do teste).
+          auth = {"Authorization":"Bearer " + token}
+          product = json.dumps({
+              "name":"Smoke product","stockManaged":True,"trackingMode":"NONE",
+              "initialVariant":{"sku":"SMOKE-01","baseUnit":"un","fractionalAllowed":False}
+          }).encode()
+          req = urllib.request.Request(base+"/products",data=product,headers={**auth,"Content-Type":"application/json"})
+          with urllib.request.urlopen(req,timeout=15) as response:
+              assert response.status == 201
+              product_id = json.load(response)["id"]
+          def chunk(kind, data):
+              return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data))
+          png = b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",1,1,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(b"\x00\xff\x00\x00"))+chunk(b"IEND",b"")
+          boundary = uuid.uuid4().hex
+          multipart = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"smoke.png\"\r\nContent-Type: image/png\r\n\r\n").encode()+png+f"\r\n--{boundary}--\r\n".encode()
+          path = base+"/products/"+product_id+"/image"
+          req = urllib.request.Request(path,data=multipart,method="PUT",headers={**auth,"Content-Type":"multipart/form-data; boundary="+boundary})
+          with urllib.request.urlopen(req,timeout=15) as response:
+              assert response.status == 204
+          with urllib.request.urlopen(urllib.request.Request(path,headers=auth),timeout=15) as response:
+              assert response.headers.get_content_type() == "image/png"
+              assert response.read().startswith(b"\x89PNG")
+          req = urllib.request.Request(path,headers=auth,method="DELETE")
+          with urllib.request.urlopen(req,timeout=15) as response:
+              assert response.status == 204
+
           PYTHON
           unset STOCKFLOW_BOOTSTRAP_OWNER_PASSWORD
           # A limpeza é feita na próxima etapa, inclusive após falhas.

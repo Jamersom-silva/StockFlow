@@ -69,6 +69,13 @@ public class SecurityConfiguration {
             authorize.requestMatchers(HttpMethod.GET,"/api/v1/memberships").hasRole("OWNER");
             authorize.requestMatchers(HttpMethod.POST,"/api/v1/memberships").hasRole("OWNER");
             authorize.requestMatchers(HttpMethod.GET,"/api/v1/audit-events").hasAnyRole("OWNER","MANAGER");
+            // Catálogo: somente rotas implementadas; leituras autenticadas e escritas de gestor.
+            authorize.requestMatchers(HttpMethod.GET,"/api/v1/categories","/api/v1/suppliers","/api/v1/products",
+                    "/api/v1/products/*","/api/v1/products/*/variants","/api/v1/variants/*","/api/v1/products/*/image").authenticated();
+            authorize.requestMatchers(HttpMethod.POST,"/api/v1/categories","/api/v1/suppliers","/api/v1/products","/api/v1/products/*/variants").hasAnyRole("OWNER","MANAGER");
+            authorize.requestMatchers(HttpMethod.PATCH,"/api/v1/categories/*","/api/v1/suppliers/*","/api/v1/products/*","/api/v1/variants/*").hasAnyRole("OWNER","MANAGER");
+            authorize.requestMatchers(HttpMethod.PUT,"/api/v1/products/*/image").hasAnyRole("OWNER","MANAGER");
+            authorize.requestMatchers(HttpMethod.DELETE,"/api/v1/products/*/image").hasAnyRole("OWNER","MANAGER");
             authorize.anyRequest().denyAll();
         });
         return http.build();

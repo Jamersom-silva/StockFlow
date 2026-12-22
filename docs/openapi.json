@@ -380,6 +380,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           }
         }
       }
@@ -509,6 +515,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           }
         }
       }
@@ -668,6 +680,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           }
         }
       }
@@ -2446,6 +2464,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           }
         }
       }
@@ -2898,6 +2922,15 @@
                   "$ref": "#/components/schemas/Category"
                 }
               }
+            },
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                },
+                "description": "URI do recurso criado."
+              }
             }
           },
           "400": {
@@ -2923,6 +2956,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           }
         }
       }
@@ -2992,6 +3031,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           }
         }
       }
@@ -3094,6 +3139,15 @@
                   "$ref": "#/components/schemas/Supplier"
                 }
               }
+            },
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                },
+                "description": "URI do recurso criado."
+              }
             }
           },
           "400": {
@@ -3119,6 +3173,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           }
         }
       }
@@ -3188,6 +3248,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           }
         }
       }
@@ -4397,12 +4463,23 @@
             "type": "boolean"
           },
           "attributes": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string",
-              "maxLength": 128
-            },
-            "maxProperties": 20
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                "maxProperties": 20,
+                "propertyNames": {
+                  "minLength": 1,
+                  "maxLength": 80
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -4421,8 +4498,15 @@
             "maxLength": 160
           },
           "description": {
-            "type": "string",
-            "maxLength": 2000
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "categoryId": {
             "anyOf": [
@@ -4467,8 +4551,15 @@
             "maxLength": 160
           },
           "description": {
-            "type": "string",
-            "maxLength": 2000
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "categoryId": {
             "anyOf": [
@@ -4611,7 +4702,9 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Variant"
-            }
+            },
+            "minItems": 1,
+            "maxItems": 50
           }
         },
         "required": [
@@ -6230,7 +6323,11 @@
             "additionalProperties": {
               "type": "string"
             },
-            "maxProperties": 20
+            "maxProperties": 20,
+            "propertyNames": {
+              "minLength": 1,
+              "maxLength": 80
+            }
           },
           "active": {
             "type": "boolean"

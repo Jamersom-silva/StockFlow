@@ -1,6 +1,6 @@
 # StockFlow — Modelo de domínio e persistência v0.3
 
-Status: modelagem aprovada. V1 (fundação) e V2 (identidade, associação, convites, sessões e auditoria) implementadas; demais migrations planejadas. A versão efetiva de associação (`auth_version`) invalida JWTs após desativação/reativação; `rotated_at` permite detectar replay de refresh.
+Status: modelagem aprovada. V1 (fundação), V2 (identidade, associação, convites, sessões e auditoria) e V3 (catálogo e metadados de imagens) implementadas; demais migrations planejadas. A versão efetiva de associação (`auth_version`) invalida JWTs após desativação/reativação; `rotated_at` permite detectar replay de refresh.
 
 ## 1. Conceitos e fronteiras
 
@@ -44,7 +44,7 @@ erDiagram
   TENANT ||--o{ AUDIT_EVENT : registra
 ```
 
-Relações tenant de tabelas dependentes omitidas acima para legibilidade; todas as entidades de negócio são escopadas. Cardinalidade produto-variante de pelo menos uma é protegida pelo caso de uso transacional, não somente por FK.
+Relações tenant de tabelas dependentes omitidas acima para legibilidade; todas as entidades de negócio são escopadas. Cardinalidade produto-variante de pelo menos uma é protegida pelo caso de uso transacional, não somente por FK. Produto ativo precisa de pelo menos uma variante ativa. A versão inicial limita a 50 variantes (incluindo arquivadas) por produto para limitar respostas; listagens incluem arquivados e status explícito.
 
 ## 3. Dicionário de dados
 
@@ -60,7 +60,7 @@ Relações tenant de tabelas dependentes omitidas acima para legibilidade; todas
 | categories | id, tenant_id, name, active; nome normalizado único por tenant |
 | suppliers | id, tenant_id, name, contact opcional, active |
 | products | id, tenant_id, name NOT NULL, description, category_id opcional, stock_managed boolean, tracking_mode, active |
-| variants | id, tenant_id, product_id, sku, barcode opcional, base_unit, fractional_allowed, attributes JSONB, active; UNIQUE(tenant_id, sku); índice por barcode; barcode não precisa ser único, busca pode retornar candidatos |
+| variants | id, tenant_id, product_id, sku, barcode opcional, base_unit, fractional_allowed, attributes JSONB, active; UNIQUE(tenant_id, sku); SKU normalizado por trim e comparação case-insensitive; índice por barcode; barcode não precisa ser único, busca pode retornar candidatos |
 | product_images | id, tenant_id, product_id UNIQUE dentro do tenant, object_key, mime_type, size_bytes, checksum, created_at; referência a arquivo validado |
 | locations | id, tenant_id, name, active; UNIQUE(tenant_id, name normalizado) |
 | batches | id, tenant_id, variant_id, lot_code, supplier_id opcional, manufactured_on DATE opcional, expires_on DATE opcional, created_at; UNIQUE(tenant_id, variant_id, lot_code); CHECK validade >= fabricação quando ambas preenchidas |
@@ -110,8 +110,8 @@ O scheduler reavalia diariamente e ao início da aplicação; movimentações/co
 |---|---|
 | V1 | Fundação: proteção do schema e histórico Flyway; nenhuma tabela de negócio |
 | V2 | tenants, user_accounts, memberships, membership_invitations, refresh_sessions e auditoria |
-| V3 | catálogo, variantes, categorias, fornecedores, imagens e locais |
-| V4 | lotes, saldos, movimentos, linhas, idempotência manual e estoque mínimo (necessário ao núcleo de estoques, antes da UI de validades) |
+| V3 | catálogo, variantes, categorias, fornecedores e imagens |
+| V4 | locais, lotes, saldos, movimentos, linhas, idempotência manual e estoque mínimo (necessário ao núcleo de estoques, antes da UI de validades) |
 | V5 | políticas de validade, conferências (com idempotência manual) e alertas |
 | V6 | integrações, chaves, credenciais versionadas e deduplicação externa (completando reversões externas) |
 | V7+ | índices ou ajustes incrementais guiados por testes/benchmark |
@@ -120,7 +120,8 @@ Nomes/ordens exatos serão definidos conforme implementação; migrations public
 
 ## 6. Aceitação da modelagem
 
-- [ ] Testes futuros: tenant A não referencia tenant B; lote de outra variante é rejeitado.
+- [x] Catálogo: tenant A não referencia categoria/produto/variante de tenant B por API; FK composta validada.
+- [ ] Estoque: lote de outra variante é rejeitado.
 - [ ] Tecido admite 2,500 m; produto por unidade não admite fração.
 - [ ] Variante sem lote tem somente uma posição por local; duas vendas concorrentes não deixam saldo negativo.
 - [ ] Conferência sem PDV não inventa saldo gerenciado; divergência é apresentada e reconciliada.
