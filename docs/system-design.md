@@ -1,0 +1,50 @@
+# System Design v0.2
+
+## HLD
+```mermaid
+flowchart TD
+  UI[Interface web ou mobile] -->|HTTPS| API[REST API]
+  PDV[PDV ou ERP opcional] -->|HTTPS| API
+  API --> SEC[Spring Security: JWT e API Keys]
+  SEC --> APP[Monolito modular Spring Boot]
+  APP --> DB[(PostgreSQL)]
+  APP --> IMG[(Volume persistente de imagens)]
+  APP --> PDF[Gerador PDF e CSV]
+  SCH[Scheduler interno] --> APP
+  APP -->|Alertas REST ou SSE futuro| UI
+```
+Tudo executado na infraestrutura do instalador. Scheduler e gerador de relatórios são componentes internos, não serviços separados. HTTPS via proxy do instalador em produção.
+
+## Módulos
+identity/tenant: autenticação e contexto; catalog: produtos, variantes, categorias, fornecedores e fotos; inventory: locais, saldos e movimentos; batch: lotes; expiration: conferências e alertas; integration: contratos externos e idempotência; reporting: consultas e exportação; audit: rastreabilidade.
+
+## LLD
+Adaptadores HTTP e persistência implementam portas do núcleo. Casos de uso coordenam transações e domínio. Dependências apontam para o núcleo; módulos interagem por interfaces explícitas, não por acesso arbitrário a repositórios alheios.
+
+## Fluxo de validade
+```mermaid
+sequenceDiagram
+  participant F as Funcionario
+  participant A as API
+  participant D as PostgreSQL
+  participant S as Scheduler
+  F->>A: Registrar conferencia
+  A->>D: Persistir observacao
+  S->>D: Consultar lotes elegiveis
+  S->>D: Atualizar alertas sem duplicacao
+  F->>A: Consultar alertas
+  A-->>F: Alertas e severidade
+  Note over F: Interface pode tocar som
+```
+
+## Persistência e consistência
+Banco compartilhado com tenant_id, chaves e referências compostas por tenant, consultas escopadas e testes negativos. RLS será avaliado como defesa adicional. Saldo e movimento na mesma transação; bloqueio de linhas ou atualização condicional, ordem estável para transferências. Idempotência com restrição única por tenant e integração. Scheduler usa atualização idempotente e recuperação após reinício.
+
+## Contratos iniciais
+/api/v1/auth/login; /products; /products/{id}/image; /locations; /batches; /inventory; /movements; /inspections; /alerts; /reports/expirations; /api-keys. Paginação, erros Problem Details e validação de autorização. Contratos detalhados pendentes.
+
+## Operação
+Docker Compose com API e PostgreSQL, volumes de banco e imagens, configuração por ambiente. PDFBox proposto para PDF; relatórios grandes terão limites e estratégia assíncrona se necessário. CI existente; CD futuro publica imagem versionada no GHCR. Sem servidor central obrigatório.
+
+## Pendências
+ERD, contratos OpenAPI detalhados, ameaça e segurança, testes de carga, estratégia de backup/restauração e política de retenção. Nenhum componente de aplicação implementado ainda.
