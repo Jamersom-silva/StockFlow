@@ -1,6 +1,16 @@
 package com.stockflow.shared.infrastructure.security;
 
 import org.junit.jupiter.api.Test;
+import com.stockflow.identity.application.IdentityService;
+import com.stockflow.identity.infrastructure.security.AuthRateLimiter;
+import com.stockflow.identity.domain.IdentityPrincipal;
+import com.stockflow.identity.domain.Role;
+import java.util.UUID;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import static org.mockito.BDDMockito.given;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
@@ -23,6 +33,9 @@ class SecurityConfigurationTest {
 
     @Autowired
     private MockMvc mvc;
+    @MockitoBean private JwtDecoder decoder;
+    @MockitoBean private IdentityService identities;
+    @MockitoBean private AuthRateLimiter limiter;
 
     @Test
     void allowsOnlyHealthProbe() throws Exception {
@@ -33,15 +46,30 @@ class SecurityConfigurationTest {
     @Test
     void deniesFutureBusinessRoutesAndDocsByDefault() throws Exception {
         // Mesmo existindo um controller, uma rota sem regra explícita é inacessível.
-        mvc.perform(get("/api/v1/products")).andExpect(status().isForbidden());
-        mvc.perform(get("/v3/api-docs")).andExpect(status().isForbidden());
-        mvc.perform(get("/actuator/env")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/products")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/actuator/env")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void authenticatesOnlyCurrentMembershipAndChecksRole() throws Exception {
+        var user = UUID.randomUUID();
+        var tenant = UUID.randomUUID();
+        var jwt = Jwt.withTokenValue("sample-token").header("alg", "RS256")
+                .subject(user.toString()).claim("tenant", tenant.toString()).claim("mv", 0).build();
+        given(decoder.decode("sample-token")).willReturn(jwt);
+        given(identities.current(tenant, user)).willReturn(new IdentityPrincipal(user, tenant, Role.OPERATOR, "worker@example.com", 0));
+        mvc.perform(get("/api/v1/me").header("Authorization", "Bearer sample-token")).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/memberships").header("Authorization", "Bearer sample-token")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/products").header("Authorization", "Bearer sample-token")).andExpect(status().isForbidden());
+        given(identities.current(tenant, user)).willReturn(new IdentityPrincipal(user, tenant, Role.OPERATOR, "worker@example.com", 1));
+        mvc.perform(get("/api/v1/me").header("Authorization", "Bearer sample-token")).andExpect(status().isUnauthorized());
     }
 
     @RestController
     static class ProbeController {
         // Controller exclusivo do teste: não representa endpoints reais de negócio.
-        @GetMapping({"/actuator/health", "/api/v1/products", "/v3/api-docs", "/actuator/env"})
+        @GetMapping({"/actuator/health", "/api/v1/products", "/v3/api-docs", "/actuator/env", "/api/v1/me", "/api/v1/memberships"})
         String probe() {
             return "probe";
         }

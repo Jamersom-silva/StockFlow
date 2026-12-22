@@ -28,8 +28,12 @@ services:
       STOCKFLOW_DB_PASSWORD: ${STOCKFLOW_DB_PASSWORD:?Set STOCKFLOW_DB_PASSWORD in .env}
       STOCKFLOW_MIGRATION_USER: stockflow_migrator
       STOCKFLOW_MIGRATION_PASSWORD: ${STOCKFLOW_MIGRATION_PASSWORD:?Set STOCKFLOW_MIGRATION_PASSWORD in .env}
+      STOCKFLOW_JWT_KEY_FILE: /app/keys/private.pk8
+      STOCKFLOW_JWT_INITIALIZE: ${STOCKFLOW_JWT_INITIALIZE:-true}
       STOCKFLOW_DOCS_ENABLED: ${STOCKFLOW_DOCS_ENABLED:-false}
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=65"
+    volumes:
+      - jwt-keys:/app/keys
     depends_on:
       db:
         condition: service_healthy
@@ -43,3 +47,4 @@ services:
 # Um volume nomeado preserva o banco após a recriação dos containers.
 volumes:
   postgres-data:
+  jwt-keys:

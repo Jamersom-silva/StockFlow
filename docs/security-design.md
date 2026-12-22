@@ -1,6 +1,6 @@
 # StockFlow — Arquitetura de segurança e modelagem de ameaças
 
-Status: proposta v0.3. Controles planejados; não há garantia de segurança até implementação, testes e revisão.
+Status: identidade implementada na etapa 05; demais módulos planejados. Não há certificação ou garantia de segurança; revisão antes da v1.0.
 
 ## 1. Limites de confiança
 
@@ -22,10 +22,10 @@ Os clientes não são confiáveis; tenant, papel, estado e identidade não podem
 
 ### Pessoas
 - Bootstrap por procedimento local único, com segredo fornecido pelo operador e usuário OWNER inicial; sem cadastro público de empresas por padrão. Depois, OWNER gera convite de membro para a própria empresa com segredo aleatório, digest, expiração proposta de 24 horas e uso único. O operador entrega convite por canal seguro. Na aceitação, conta nova estabelece senha; conta existente comprova a senha vigente, sem redefinição pelo OWNER do tenant. Instalação multiempresa exige provisionamento explícito pelo operador; não conceder acesso cruzado ao OWNER.
-- Senhas com encoder adaptativo do Spring Security (Argon2id preferido, parâmetros calibrados); senhas e tokens nunca aparecem em logs/URLs. Limitar tentativas de login por IP e conta, com resposta genérica.
+- Senhas com encoder adaptativo do Spring Security (Argon2id: salt 16 bytes, hash 32 bytes, memória 19 MiB, 2 iterações, paralelismo 1); senhas e tokens nunca aparecem em logs/URLs. Limitar tentativas de autenticação (60/IP e 10/conta por janela de cinco minutos, em memória e por instância), com resposta genérica; não confiar em X-Forwarded-For arbitrário.
 - Login por e-mail e senha mais companyId explícito; verificar associação ativa em empresa ativa. Usuário com múltiplas empresas escolhe empresa autorizada e recebe novo token para ela; sem token global para operar estoques.
-- JWT de acesso proposto: 15 minutos, assinatura assimétrica RS256 com par de chaves provisionado por instalação, claims sub, tenant, iss, aud, iat, exp, jti; validar assinatura, algoritmo permitido, emissor, audiência e tempo; verificar associação, status e papel vigentes em toda requisição (role no token não é autoridade única).
-- Token de renovação opaco aleatório de alta entropia, validade proposta de 7 dias, digest no banco, rotacionado em transação; reuso revoga família; logout revoga sessão de renovação. JWT já emitido expira em até 15 min após logout normal; para revogação imediata em desligamento, associação inativa é verificada a cada pedido. Sem segredo no repositório. Chaves antigas verificáveis por janela de rotação.
+- JWT de acesso proposto: 15 minutos, assinatura assimétrica RS256 com par de chaves provisionado por instalação, claims sub, tenant, iss, aud, iat, exp, jti, mv (versão da associação); validar assinatura, algoritmo permitido, emissor, audiência e tempo; verificar associação, status e papel vigentes em toda requisição (role no token não é autoridade única).
+- Token de renovação opaco aleatório de alta entropia, prazo absoluto de 7 dias por família, digest no banco, rotacionado em transação; reuso revoga família; logout revoga sessão de renovação. JWT já emitido expira em até 15 min após logout normal; para revogação imediata em desligamento, associação inativa e versão de autenticação são verificadas a cada pedido, inclusive após reativação. Sem segredo no repositório. A chave RSA da instalação persiste em arquivo privado. Rotação com convivência de chaves antigas é pendência antes da v1.0; a substituição atualmente invalida JWTs anteriores.
 - Interface de referência usa access token em memória; refresh via cookie HttpOnly/Secure/SameSite com proteção CSRF específica quando usado em navegador. Contrato de integração de login/refresh em JSON destinado a clientes que armazenam tokens de forma segura; preferir BFF ou fluxo de cookie para navegador, detalhar na fase da interface. Não usar localStorage para refresh. HTTPS obrigatório fora de desenvolvimento local; CORS restritivo e sem credenciais com origens coringa.
 
 ### Sistemas externos

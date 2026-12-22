@@ -32,6 +32,9 @@ spring:
     clean-disabled: true
     validate-on-migrate: true
     baseline-on-migrate: false
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
   lifecycle:
     timeout-per-shutdown-phase: 20s
 
@@ -54,6 +57,11 @@ stockflow:
   docs:
     enabled: ${STOCKFLOW_DOCS_ENABLED:false}
   version: 0.1.0-SNAPSHOT
+  security:
+    key-file: ${STOCKFLOW_JWT_KEY_FILE:secrets/jwt/private.pk8}
+    initialize-key: ${STOCKFLOW_JWT_INITIALIZE:false}
+  bootstrap:
+    enabled: false
 
 springdoc:
   api-docs:

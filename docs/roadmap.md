@@ -1,12 +1,12 @@
 # StockFlow — Checklist mestre
 
-Atualizado em 2026-12-22. Ponto de retomada: fase 3 (etapa 04 do chat), fundação Java. Modelagem aprovada e incorporada à main no PR #1.
+Atualizado em 2026-12-22. Ponto de retomada: fase 4 (etapa 05 do chat), identidade. Fundação aprovada e incorporada à main no PR #2.
 
 ## Fases
-- [x] 0. Repositório, licença MIT e workflow CI inicial (execução real pendente).
+- [x] 0. Repositório, licença MIT e workflow CI inicial (validado na fase 3).
 - [x] 1. Documentação inicial: README, requisitos, regras, HLD, LLD e ADR (revisão contínua).
 - [x] 2. Modelagem: ERD, entidades, cardinalidades, restrições, isolamento tenant, plano de migrations, contratos OpenAPI e modelagem de ameaças.
-- [ ] 3. Fundação: Java 21, Spring Boot, Maven, PostgreSQL, Flyway, Docker Compose, configuração externa, testes de integração e CI real.
+- [x] 3. Fundação: Java 21, Spring Boot, Maven, PostgreSQL, Flyway, Docker Compose, configuração externa, testes de integração e CI real.
 - [ ] 4. Identidade: empresas, usuários, JWT, RBAC, auditoria e testes de isolamento.
 - [ ] 5. Catálogo: produtos, variantes, categorias, fornecedores, unidades, fotos e testes.
 - [ ] 6. Estoque: locais, saldos, entradas, saídas, ajustes, transferências, concorrência e estoque mínimo.
@@ -29,7 +29,14 @@ Atualizado em 2026-12-22. Ponto de retomada: fase 3 (etapa 04 do chat), fundaç�
 - [x] Testes unitários e integração com Testcontainers versionados; pipeline Maven e smoke Docker ativados.
 - [x] Validação local: JDK 21, Maven 3.9.11, três testes Maven aprovados, JAR empacotado, startup e health UP com PostgreSQL 16.16 nativo, V1 aplicada, papel runtime sem CREATE ou SELECT no histórico, Swagger opt-in e rota de negócio 403.
 - [ ] Confirmar Maven verify/Testcontainers e smoke test Docker Compose pelo CI (Docker não disponível no ambiente local de validação).
-- [ ] Incorporar PR de fundação e avançar para identidade na etapa 05.
+- [x] Incorporar [PR #2](https://github.com/Jamersom-silva/StockFlow/pull/2) de fundação e avançar para identidade na etapa 05.
+
+## Checkpoint da fase 4 (etapa 05 do chat)
+- [x] Migration V2 de empresas, contas, associações, convites, sessões e auditoria.
+- [x] Bootstrap local, JWT RS256, senhas Argon2id, convites, refresh rotativo, RBAC e auditoria.
+- [x] 11 operações da API de identidade e testes de isolamento, papéis, tokens e revogação versionados.
+- [ ] Validar CI e incorporar PR de identidade antes de avançar ao catálogo.
+- [ ] Antes da v1.0: revisão de segurança, política de retenção, rotação de chaves, rate limit compartilhado se necessário e avaliação de RLS.
 
 ## Critério de conclusão
 Cada fase requer implementação aplicável, testes aprovados, documentação atualizada e evidência de commit/PR. A fase 0 representa somente configuração inicial do CI; sua validação real ocorre na fase 3. CD entrega imagens, não hospeda SaaS. ADRs propostos devem ser revisados antes da implementação correspondente.

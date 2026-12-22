@@ -1,6 +1,6 @@
 # StockFlow — Modelo de domínio e persistência v0.3
 
-Status: proposta para revisão (etapa 03 do checklist do chat / fase 2 do roadmap). Nenhuma migration executada.
+Status: modelagem aprovada. V1 (fundação) e V2 (identidade, associação, convites, sessões e auditoria) implementadas; demais migrations planejadas. A versão efetiva de associação (`auth_version`) invalida JWTs após desativação/reativação; `rotated_at` permite detectar replay de refresh.
 
 ## 1. Conceitos e fronteiras
 
