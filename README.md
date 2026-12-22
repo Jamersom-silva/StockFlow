@@ -23,6 +23,9 @@ Java 21, Spring Boot, Spring Security, PostgreSQL, Flyway, Maven, OpenAPI, Docke
 - [Requisitos](docs/requirements.md)
 - [Regras de negócio](docs/business-rules.md)
 - [System Design](docs/system-design.md)
+- [Modelo de domínio e banco](docs/data-model.md)
+- [Contratos da API](docs/api-contracts.md) · [OpenAPI inicial](docs/openapi.json)
+- [Segurança e ameaças](docs/security-design.md)
 - [Roadmap](docs/roadmap.md)
 - [Decisões arquiteturais](docs/adr/0001-architecture.md)
 
