@@ -18,6 +18,7 @@ import java.util.UUID;
 final class RequestSecurityFilter extends OncePerRequestFilter {
     static final String REQUEST_ID="stockflow.requestId";
     private static final int MAX_BODY=16*1024;
+    private static final int CATALOG_BODY=64*1024;
     private static final Set<String> PUBLIC_AUTH=Set.of("/api/v1/auth/login","/api/v1/auth/refresh",
             "/api/v1/auth/logout","/api/v1/auth/invitations/accept");
     private final AuthRateLimiter limiter;
@@ -39,15 +40,17 @@ final class RequestSecurityFilter extends OncePerRequestFilter {
             if("POST".equals(request.getMethod()) && PUBLIC_AUTH.contains(path)) {
                 limiter.check("ip:"+request.getRemoteAddr(),60);
             }
+            boolean catalog=path.matches("/api/v1/(products|variants|categories|suppliers)(/.*)?");
+            int bodyLimit=catalog?CATALOG_BODY:MAX_BODY;
             if(("POST".equals(request.getMethod()) || "PATCH".equals(request.getMethod())) &&
-                    (PUBLIC_AUTH.contains(path) || path.equals("/api/v1/company") || path.startsWith("/api/v1/memberships"))) {
-                if(request.getContentLengthLong()>MAX_BODY) {
+                    (catalog || PUBLIC_AUTH.contains(path) || path.equals("/api/v1/company") || path.startsWith("/api/v1/memberships"))) {
+                if(request.getContentLengthLong()>bodyLimit) {
                     SecurityProblems.write(request,response,413,"PAYLOAD_TOO_LARGE","Corpo da requisição excede o limite.");
                     return;
                 }
                 // Também limita corpos chunked: lê no máximo o limite + 1 byte.
-                byte[] bytes=request.getInputStream().readNBytes(MAX_BODY+1);
-                if(bytes.length>MAX_BODY) {
+                byte[] bytes=request.getInputStream().readNBytes(bodyLimit+1);
+                if(bytes.length>bodyLimit) {
                     SecurityProblems.write(request,response,413,"PAYLOAD_TOO_LARGE","Corpo da requisição excede o limite.");
                     return;
                 }

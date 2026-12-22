@@ -1,13 +1,13 @@
 # StockFlow — Checklist mestre
 
-Atualizado em 2026-12-22. Ponto de retomada: fase 4 (etapa 05 do chat), identidade. Fundação aprovada e incorporada à main no PR #2.
+Atualizado em 2026-12-22. Ponto de retomada: fase 5 (etapa 06 do chat), catálogo. Identidade aprovada e incorporada à main no PR #3.
 
 ## Fases
 - [x] 0. Repositório, licença MIT e workflow CI inicial (validado na fase 3).
 - [x] 1. Documentação inicial: README, requisitos, regras, HLD, LLD e ADR (revisão contínua).
 - [x] 2. Modelagem: ERD, entidades, cardinalidades, restrições, isolamento tenant, plano de migrations, contratos OpenAPI e modelagem de ameaças.
 - [x] 3. Fundação: Java 21, Spring Boot, Maven, PostgreSQL, Flyway, Docker Compose, configuração externa, testes de integração e CI real.
-- [ ] 4. Identidade: empresas, usuários, JWT, RBAC, auditoria e testes de isolamento.
+- [x] 4. Identidade: empresas, usuários, JWT, RBAC, auditoria e testes de isolamento.
 - [ ] 5. Catálogo: produtos, variantes, categorias, fornecedores, unidades, fotos e testes.
 - [ ] 6. Estoque: locais, saldos, entradas, saídas, ajustes, transferências, concorrência e estoque mínimo.
 - [ ] 7. Validades: lotes opcionais, conferência física, FEFO, descarte, scheduler, alertas e testes de datas.
@@ -28,15 +28,23 @@ Atualizado em 2026-12-22. Ponto de retomada: fase 4 (etapa 05 do chat), identida
 - [x] Dockerfile sem root, Compose local, credenciais separadas, .env.example e .gitignore.
 - [x] Testes unitários e integração com Testcontainers versionados; pipeline Maven e smoke Docker ativados.
 - [x] Validação local: JDK 21, Maven 3.9.11, três testes Maven aprovados, JAR empacotado, startup e health UP com PostgreSQL 16.16 nativo, V1 aplicada, papel runtime sem CREATE ou SELECT no histórico, Swagger opt-in e rota de negócio 403.
-- [ ] Confirmar Maven verify/Testcontainers e smoke test Docker Compose pelo CI (Docker não disponível no ambiente local de validação).
+- [x] Maven verify/Testcontainers e smoke test Docker Compose aprovados pelo CI da fundação.
 - [x] Incorporar [PR #2](https://github.com/Jamersom-silva/StockFlow/pull/2) de fundação e avançar para identidade na etapa 05.
 
 ## Checkpoint da fase 4 (etapa 05 do chat)
 - [x] Migration V2 de empresas, contas, associações, convites, sessões e auditoria.
 - [x] Bootstrap local, JWT RS256, senhas Argon2id, convites, refresh rotativo, RBAC e auditoria.
 - [x] 11 operações da API de identidade e testes de isolamento, papéis, tokens e revogação versionados.
-- [ ] Validar CI e incorporar PR de identidade antes de avançar ao catálogo.
+- [x] [PR #3](https://github.com/Jamersom-silva/StockFlow/pull/3) incorporado; [CI de identidade](https://github.com/Jamersom-silva/StockFlow/actions/runs/51174514161) aprovado.
 - [ ] Antes da v1.0: revisão de segurança, política de retenção, rotação de chaves, rate limit compartilhado se necessário e avaliação de RLS.
+
+## Checkpoint da fase 5 (etapa 06 do chat)
+- [x] Migration V3: categorias, fornecedores, produtos, variantes, referências privadas de foto e constraints de tenant.
+- [x] 17 operações REST de catálogo, filtros, paginação e RBAC; produto com variante inicial transacional.
+- [x] Arquivamento lógico, SKU e categoria únicos por empresa, unidade/fração e atributos, upload JPEG/PNG validado.
+- [x] Testes de segurança HTTP, isolamento, invariantes e fotos versionados; smoke Compose ampliado.
+- [ ] CI e revisão do PR de catálogo antes de iniciar estoque. Locais, saldos, regras de imutabilidade após primeira movimentação e lote serão implementados na fase 6.
+- [ ] Antes da v1.0: teste de restauração coordenada banco/fotos, quotas e retenção/limpeza de arquivos órfãos.
 
 ## Critério de conclusão
 Cada fase requer implementação aplicável, testes aprovados, documentação atualizada e evidência de commit/PR. A fase 0 representa somente configuração inicial do CI; sua validação real ocorre na fase 3. CD entrega imagens, não hospeda SaaS. ADRs propostos devem ser revisados antes da implementação correspondente.

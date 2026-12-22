@@ -10,6 +10,9 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.util.Map;
 
@@ -49,6 +52,16 @@ public class ApiExceptionHandler {
     @ExceptionHandler({ConstraintViolationException.class,HandlerMethodValidationException.class})
     ResponseEntity<ProblemDetail> invalidParameter(Exception ex,HttpServletRequest request) {
         return problem(request,422,"VALIDATION_ERROR","Parâmetros inválidos.");
+    }
+
+    // Respostas de upload não revelam nomes de arquivo ou diretórios temporários.
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<ProblemDetail> uploadLimit(Exception ex,HttpServletRequest request) {
+        return problem(request,413,"PAYLOAD_TOO_LARGE","Imagem ou requisição excede o limite.");
+    }
+    @ExceptionHandler({MultipartException.class,MissingServletRequestPartException.class})
+    ResponseEntity<ProblemDetail> multipart(Exception ex,HttpServletRequest request) {
+        return problem(request,400,"BAD_REQUEST","Envie uma parte multipart file válida.");
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)

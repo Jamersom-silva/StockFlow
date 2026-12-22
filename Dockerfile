@@ -12,7 +12,7 @@ FROM eclipse-temurin:21-jre-jammy
 WORKDIR /app
 RUN groupadd --system --gid 10001 stockflow \
     && useradd --system --uid 10001 --gid 10001 --no-create-home stockflow \
-    && mkdir -p /app/keys && chown 10001:10001 /app/keys && chmod 700 /app/keys
+    && mkdir -p /app/keys /app/images && chown 10001:10001 /app/keys /app/images && chmod 700 /app/keys /app/images
 COPY --from=build --chown=10001:10001 /build/target/stockflow.jar /app/stockflow.jar
 
 # Executar sem privilégios de root; porta externa é definida no Compose.
