@@ -41,9 +41,11 @@ final class RequestSecurityFilter extends OncePerRequestFilter {
                 limiter.check("ip:"+request.getRemoteAddr(),60);
             }
             boolean catalog=path.matches("/api/v1/(products|variants|categories|suppliers)(/.*)?");
-            int bodyLimit=catalog?CATALOG_BODY:MAX_BODY;
-            if(("POST".equals(request.getMethod()) || "PATCH".equals(request.getMethod())) &&
-                    (catalog || PUBLIC_AUTH.contains(path) || path.equals("/api/v1/company") || path.startsWith("/api/v1/memberships"))) {
+            boolean inventory=path.matches("/api/v1/(locations|batches|movements)(/.*)?") ||
+                    path.matches("/api/v1/variants/[^/]+/minimum-stock/[^/]+");
+            int bodyLimit=(catalog || inventory)?CATALOG_BODY:MAX_BODY;
+            if(("POST".equals(request.getMethod()) || "PATCH".equals(request.getMethod()) || inventory && "PUT".equals(request.getMethod())) &&
+                    (inventory || catalog || PUBLIC_AUTH.contains(path) || path.equals("/api/v1/company") || path.startsWith("/api/v1/memberships"))) {
                 if(request.getContentLengthLong()>bodyLimit) {
                     SecurityProblems.write(request,response,413,"PAYLOAD_TOO_LARGE","Corpo da requisição excede o limite.");
                     return;

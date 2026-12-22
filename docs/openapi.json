@@ -1047,6 +1047,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           }
         }
       }
@@ -1279,7 +1285,7 @@
         },
         "responses": {
           "201": {
-            "description": "Criado",
+            "description": "Criado; retry idêntico retorna o mesmo movimento e status 201.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1320,6 +1326,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           }
         }
       }
@@ -1367,7 +1379,7 @@
         },
         "responses": {
           "201": {
-            "description": "Criado",
+            "description": "Criado; retry idêntico retorna o mesmo movimento e status 201.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1408,6 +1420,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           }
         }
       }
@@ -3359,6 +3377,15 @@
                   "$ref": "#/components/schemas/Location"
                 }
               }
+            },
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                },
+                "description": "URI do recurso criado."
+              }
             }
           },
           "400": {
@@ -3384,6 +3411,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           }
         }
       }
@@ -3453,6 +3486,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           }
         }
       }
@@ -3723,6 +3762,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           }
         }
       }
@@ -4917,7 +4962,7 @@
           "quantity": {
             "type": "string",
             "pattern": "^(0|[1-9][0-9]{0,12})(\\.[0-9]{1,6})?$",
-            "description": "Quantidade exata na unidade base, não negativa. Entrada/saída exige valor positivo."
+            "description": "Quantidade positiva exata em string, até 13 dígitos inteiros e 6 decimais; variante indivisível não aceita fração."
           },
           "adjustmentDirection": {
             "type": "string",
@@ -4938,6 +4983,50 @@
           "locationId",
           "quantity",
           "reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "TRANSFER"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "destinationLocationId"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "destinationLocationId"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "ADJUST"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "adjustmentDirection"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "adjustmentDirection"
+                ]
+              }
+            }
+          }
         ]
       },
       "MovementLine": {
@@ -5012,7 +5101,9 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MovementLine"
-            }
+            },
+            "minItems": 1,
+            "maxItems": 100
           },
           "reversesMovementId": {
             "anyOf": [
@@ -6342,7 +6433,7 @@
           "minimumQuantity": {
             "type": "string",
             "pattern": "^(0|[1-9][0-9]{0,12})(\\.[0-9]{1,6})?$",
-            "description": "Quantidade exata na unidade base, não negativa. Entrada/saída exige valor positivo."
+            "description": "Quantidade não negativa exata na unidade base; zero desabilita o limite."
           }
         },
         "required": [

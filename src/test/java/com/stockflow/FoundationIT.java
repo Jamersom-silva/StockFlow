@@ -15,6 +15,11 @@ import java.nio.charset.StandardCharsets;
 import org.springframework.dao.DataIntegrityViolationException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.UUID;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.concurrent.TimeUnit;
 import com.stockflow.identity.application.IdentityService;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.JsonNode;
@@ -230,7 +235,7 @@ class FoundationIT {
         String op=login(a,operator,password,200).path("accessToken").asText();
         call("GET","/products/"+product,op,null,200);
         call("POST","/products",op,body,403);
-        call("GET","/inventory",ta,null,403);
+        call("GET","/alerts",ta,null,403);
 
         // Envio/replace/download/delete real: arquivo privado, nome original ignorado e autorização por tenant.
         String imagePath="/products/"+product+"/image";
@@ -274,6 +279,179 @@ class FoundationIT {
                 .timeout(Duration.ofSeconds(20)).header("Authorization","Bearer "+token).GET().build();
         var response=HttpClient.newHttpClient().send(request,HttpResponse.BodyHandlers.ofByteArray());
         assertThat(response.statusCode()).as("GET "+path).isEqualTo(expected);return response;
+    }
+
+    private String owner(UUID tenant,String label) throws Exception {
+        String email="stock-"+tenant+"@example.com",password="inventory-test-password";
+        identities.provision(tenant,label,"America/Recife",email,password,"stock-test");
+        return login(tenant,email,password,200).path("accessToken").asText();
+    }
+    private String member(UUID tenant,String owner,String role) throws Exception {
+        String email=role.toLowerCase()+"-"+tenant+"@example.com",password="inventory-test-password";
+        var invitation=call("POST","/memberships",owner,Map.of("email",email,"role",role),201);
+        call("POST","/auth/invitations/accept",null,Map.of("inviteToken",invitation.path("inviteToken").asText(),"password",password),204);
+        return login(tenant,email,password,200).path("accessToken").asText();
+    }
+    private String defaultLocation(String token) throws Exception {
+        var locations=call("GET","/locations",token,null,200);
+        assertThat(locations.path("totalElements").asLong()).isEqualTo(1);
+        assertThat(locations.path("items").get(0).path("name").asText()).isEqualTo("Principal");
+        return locations.path("items").get(0).path("id").asText();
+    }
+    private JsonNode stockProduct(String token,String sku,String tracking,boolean managed,boolean fractional) throws Exception {
+        return call("POST","/products",token,Map.of("name","Produto "+sku,"stockManaged",managed,"trackingMode",tracking,
+                "initialVariant",Map.of("sku",sku,"baseUnit",fractional?"m":"un","fractionalAllowed",fractional)),201);
+    }
+    private static String variantId(JsonNode product) {return product.path("variants").get(0).path("id").asText();}
+    private Map<String,Object> move(String type,String variant,String location,String qty) {
+        return new HashMap<>(Map.of("type",type,"variantId",variant,"locationId",location,"quantity",qty,"reason","Teste de estoque"));
+    }
+    private Map<String,Object> with(Map<String,Object> body,String field,Object value) {
+        var copy=new HashMap<>(body);copy.put(field,value);return copy;
+    }
+    private JsonNode record(String token,Map<String,Object> body,int status) throws Exception {
+        return keyed("POST","/movements",token,UUID.randomUUID().toString(),body,status);
+    }
+    private JsonNode keyed(String method,String path,String token,String key,Object body,int expected) throws Exception {
+        var response=send(method,path,token,key,body);
+        assertThat(response.statusCode()).as(method+" "+path+" status").isEqualTo(expected);
+        return response.body().isBlank()?null:json.readTree(response.body());
+    }
+    private HttpResponse<String> send(String method,String path,String token,String key,Object body) throws Exception {
+        var builder=HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/v1"+path)).timeout(Duration.ofSeconds(30));
+        if(token!=null)builder.header("Authorization","Bearer "+token);
+        if(key!=null)builder.header("Idempotency-Key",key);
+        if(body!=null)builder.header("Content-Type","application/json");
+        return HttpClient.newHttpClient().send(builder.method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),HttpResponse.BodyHandlers.ofString());
+    }
+    private String balance(String token,String variant,String location) throws Exception {
+        var positions=call("GET","/inventory?variantId="+variant+"&locationId="+location,token,null,200);
+        assertThat(positions.path("totalElements").asLong()).isEqualTo(1);
+        return positions.path("items").get(0).path("quantity").asText();
+    }
+
+    @Test
+    void exactStockTransferReversalAndCatalogGuards() throws Exception {
+        var a=UUID.randomUUID();var b=UUID.randomUUID();
+        String ta=owner(a,"Tecidos"),tb=owner(b,"Outra loja"),loc=defaultLocation(ta),other=defaultLocation(tb);
+        String dst=call("POST","/locations",ta,Map.of("name","Depósito"),201).path("id").asText();
+        call("POST","/locations",ta,Map.of("name","principal"),409);
+        var product=stockProduct(ta,"TEC-01","NONE",true,true);String v=variantId(product),pid=product.path("id").asText();
+        var initial=move("IN",v,loc,"10.500");String key=UUID.randomUUID().toString();
+        keyed("POST","/movements",ta,null,initial,400);
+        var first=keyed("POST","/movements",ta,key,initial,201);
+        var replay=keyed("POST","/movements",ta,key,with(initial,"quantity","10.5"),201);
+        assertThat(replay).isEqualTo(first);
+        keyed("POST","/movements",ta,key,with(initial,"quantity","11"),409);
+        assertThat(balance(ta,v,loc)).isEqualTo("10.5");
+        keyed("POST","/movements",tb,key,initial,404);
+        record(ta,move("OUT",v,other,"1"),404);
+        record(ta,move("OUT",v,loc,"11"),409);
+        record(ta,with(initial,"quantity",5),400);
+        record(ta,with(initial,"quantity","0.0000001"),422);
+        record(ta,with(initial,"tenantId",b.toString()),400);
+        var transfer=record(ta,with(move("TRANSFER",v,loc,"2.5"),"destinationLocationId",dst),201);
+        assertThat(balance(ta,v,loc)).isEqualTo("8");assertThat(balance(ta,v,dst)).isEqualTo("2.5");
+        assertThat(transfer.path("lines").size()).isEqualTo(2);
+        // Reversão parcial da transferência precisa das duas pernas iguais; retry não duplica.
+        String sourcePos=transfer.path("lines").get(0).path("positionId").asText(),destPos=transfer.path("lines").get(1).path("positionId").asText();
+        String revPath="/movements/"+transfer.path("id").asText()+"/reversals";
+        var revBody=Map.of("reason","Corrigir transferência","lines",List.of(Map.of("positionId",sourcePos,"quantity","1"),Map.of("positionId",destPos,"quantity","1.0")));
+        keyed("POST",revPath,ta,UUID.randomUUID().toString(),Map.of("reason","Inválido","lines",List.of(Map.of("positionId",sourcePos,"quantity","1"))),422);
+        String revKey=UUID.randomUUID().toString();
+        var reversal=keyed("POST",revPath,ta,revKey,revBody,201);
+        assertThat(keyed("POST",revPath,ta,revKey,revBody,201)).isEqualTo(reversal);
+        assertThat(balance(ta,v,loc)).isEqualTo("9");assertThat(balance(ta,v,dst)).isEqualTo("1.5");
+        keyed("POST",revPath,ta,UUID.randomUUID().toString(),Map.of("reason","Excedente","lines",List.of(Map.of("positionId",sourcePos,"quantity","2"),Map.of("positionId",destPos,"quantity","2"))),409);
+        assertThat(balance(ta,v,dst)).isEqualTo("1.5");
+        // Arquivamento e mudanças que reinterpretem histórico são bloqueados.
+        call("PATCH","/products/"+pid,ta,Map.of("stockManaged",false),409);
+        call("PATCH","/products/"+pid,ta,Map.of("active",false),409);
+        call("PATCH","/variants/"+v,ta,Map.of("sku","NOVO"),409);
+        call("PATCH","/variants/"+v,ta,Map.of("baseUnit","cm"),409);
+        call("PATCH","/locations/"+dst,ta,Map.of("active",false),409);
+        String minimum="/variants/"+v+"/minimum-stock/"+loc;
+        assertThat(call("GET",minimum,ta,null,200).path("minimumQuantity").asText()).isEqualTo("0");
+        assertThat(call("PUT",minimum,ta,Map.of("minimumQuantity","2.500"),200).path("minimumQuantity").asText()).isEqualTo("2.5");
+        call("GET",minimum,tb,null,404);
+        record(ta,with(move("ADJUST",v,loc,"0.5"),"adjustmentDirection","INCREASE"),201);
+        assertThat(balance(ta,v,loc)).isEqualTo("9.5");
+        assertThat(call("GET","/movements",ta,null,200).path("totalElements").asLong()).isEqualTo(4);
+        call("GET","/movements/"+first.path("id").asText(),tb,null,404);
+        assertThat(call("GET","/inventory",tb,null,200).path("totalElements").asLong()).isZero();
+        assertThat(jdbc.queryForObject("SELECT has_table_privilege(current_user,'stockflow.movement_lines','UPDATE')",Boolean.class)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT has_table_privilege(current_user,'stockflow.movements','DELETE')",Boolean.class)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT has_table_privilege(current_user,'stockflow.idempotency_records','DELETE')",Boolean.class)).isFalse();
+    }
+
+    private String lot(String token,String variant,String code,LocalDate expires) throws Exception {
+        var body=new HashMap<String,Object>(Map.of("variantId",variant,"lotCode",code));if(expires!=null)body.put("expiresOn",expires.toString());
+        return call("POST","/batches",token,body,201).path("id").asText();
+    }
+    @Test
+    void expiryFefoAndManualOnlyTracking() throws Exception {
+        var a=UUID.randomUUID();String ta=owner(a,"Mercado"),loc=defaultLocation(ta);
+        LocalDate today=LocalDate.now(ZoneId.of("America/Recife"));
+        String v=variantId(stockProduct(ta,"LEITE","EXPIRY",true,false));
+        call("POST","/batches",ta,Map.of("variantId",v,"lotCode","SEM-DATA"),422);
+        String late=lot(ta,v,"LATE",today.plusDays(8)),early=lot(ta,v,"EARLY",today.plusDays(2)),expired=lot(ta,v,"EXPIRED",today.minusDays(1));
+        call("POST","/batches",ta,Map.of("variantId",v,"lotCode","early","expiresOn",today.plusDays(2).toString()),409);
+        record(ta,move("IN",v,loc,"1"),422);
+        record(ta,with(move("IN",v,loc,"1.5"),"batchId",early),422);
+        record(ta,with(move("IN",v,loc,"5"),"batchId",late),201);
+        record(ta,with(move("IN",v,loc,"3"),"batchId",early),201);
+        record(ta,with(move("IN",v,loc,"1"),"batchId",expired),409);
+        var expiredAdjustment=with(with(move("ADJUST",v,loc,"4"),"batchId",expired),"adjustmentDirection","INCREASE");
+        record(ta,expiredAdjustment,201);
+        record(ta,with(move("OUT",v,loc,"1"),"batchId",expired),409);
+        var fefo=record(ta,move("OUT",v,loc,"5"),201);
+        assertThat(fefo.path("lines").size()).isEqualTo(2);
+        assertThat(fefo.path("lines").get(0).path("delta").asText()).isEqualTo("-3");
+        assertThat(fefo.path("lines").get(0).path("allocation").asText()).isEqualTo("FEFO_ASSUMED");
+        var earlyPosition=call("GET","/inventory?batchId="+early,ta,null,200).path("items").get(0);
+        assertThat(fefo.path("lines").get(0).path("positionId").asText()).isEqualTo(earlyPosition.path("id").asText());
+        assertThat(earlyPosition.path("quantity").asText()).isEqualTo("0");
+        // Saldo físico vencido não completa saída automática; tentativa inteira volta ao estado anterior.
+        record(ta,move("OUT",v,loc,"4"),409);
+        assertThat(call("GET","/inventory?batchId="+late,ta,null,200).path("items").get(0).path("quantity").asText()).isEqualTo("3");
+        assertThat(call("GET","/inventory?batchId="+expired,ta,null,200).path("items").get(0).path("quantity").asText()).isEqualTo("4");
+        record(ta,with(move("DISCARD",v,loc,"4"),"batchId",expired),201);
+        String other=variantId(stockProduct(ta,"OUTRO","LOT",true,false));
+        record(ta,with(move("IN",other,loc,"1"),"batchId",late),422);
+        record(ta,move("OUT",other,loc,"1"),422);
+        String manual=variantId(stockProduct(ta,"MANUAL","EXPIRY",false,false)),manualLot=lot(ta,manual,"MANUAL-1",today.plusDays(1));
+        record(ta,with(move("IN",manual,loc,"1"),"batchId",manualLot),409);
+        assertThat(call("GET","/inventory?variantId="+manual,ta,null,200).path("totalElements").asLong()).isZero();
+    }
+
+    @Test
+    void concurrentOperationsAndRoleRules() throws Exception {
+        var a=UUID.randomUUID();String ta=owner(a,"Concorrência"),loc=defaultLocation(ta);
+        String op=member(a,ta,"OPERATOR"),viewer=member(a,ta,"VIEWER");
+        String v=variantId(stockProduct(ta,"CONC","NONE",true,false));
+        record(viewer,move("IN",v,loc,"10"),403);
+        record(op,with(move("ADJUST",v,loc,"10"),"adjustmentDirection","INCREASE"),403);
+        record(op,move("DISCARD",v,loc,"1"),403);
+        record(op,move("IN",v,loc,"10"),201);
+        assertThat(balance(viewer,v,loc)).isEqualTo("10");
+        // Duas vendas simultâneas disputam o mesmo saldo, cada uma com uma chave diferente.
+        var sale=move("OUT",v,loc,"7");
+        var one=concurrent(op,UUID.randomUUID().toString(),sale);
+        var two=concurrent(op,UUID.randomUUID().toString(),sale);
+        assertThat(List.of(one.get(30,TimeUnit.SECONDS).statusCode(),two.get(30,TimeUnit.SECONDS).statusCode())).containsExactlyInAnyOrder(201,409);
+        assertThat(balance(ta,v,loc)).isEqualTo("3");
+        // Duas requisições simultâneas com a mesma chave criam apenas um movimento.
+        String key=UUID.randomUUID().toString();var retry=move("OUT",v,loc,"2");
+        var three=concurrent(op,key,retry);var four=concurrent(op,key,retry);
+        var x=three.get(30,TimeUnit.SECONDS);var y=four.get(30,TimeUnit.SECONDS);
+        assertThat(x.statusCode()).isEqualTo(201);assertThat(y.statusCode()).isEqualTo(201);
+        assertThat(json.readTree(x.body())).isEqualTo(json.readTree(y.body()));
+        assertThat(balance(ta,v,loc)).isEqualTo("1");
+        assertThat(call("GET","/movements",viewer,null,200).path("totalElements").asLong()).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM stockflow.stock_positions WHERE tenant_id=?",Long.class,a)).isEqualTo(1);
+    }
+    private CompletableFuture<HttpResponse<String>> concurrent(String token,String key,Object body) {
+        return CompletableFuture.supplyAsync(()->{try{return send("POST","/movements",token,key,body);}catch(Exception e){throw new java.util.concurrent.CompletionException(e);}});
     }
 
     private JsonNode login(UUID company, String email, String password, int expected) throws Exception {

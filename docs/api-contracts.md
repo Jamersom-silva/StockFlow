@@ -1,6 +1,6 @@
 # StockFlow — Contratos REST v0.3
 
-Status: 28 operações de identidade e catálogo implementadas; restante planejado. [OpenAPI 3.1](openapi.json) é o contrato de referência completo. Reavaliar esquemas por módulo, executar lint da especificação e testes de conformidade antes do release.
+Status: 41 operações de identidade, catálogo e estoque implementadas; restante planejado. [OpenAPI 3.1](openapi.json) é o contrato de referência completo. Reavaliar esquemas por módulo, executar lint da especificação e testes de conformidade antes do release.
 
 ## 1. Convenções
 
@@ -10,7 +10,7 @@ Status: 28 operações de identidade e catálogo implementadas; restante planeja
 - Listas: page (base 0), size (padrão 20, máximo 100), ordenação estável por chave com id como desempate. Resposta: items, page, size, totalElements. Busca de produtos por q (texto literal de nome, descrição, SKU ou barcode), sku (exato, case-insensitive), barcode (exato) retorna candidatos; código de barras não identifica lote. Listas incluem arquivados com active; variantes por produto limitadas a 50 inicialmente.
 - 201 com Location para criação síncrona, 200 para leitura/ação com resultado, 204 sem corpo para exclusão lógica/revogação. 400 JSON inválido, 401 credencial ausente/inválida, 403 credencial sem permissão, 404 inexistente ou fora do tenant, 409 conflito de estado, 413 upload grande, 415 mídia não aceita, 422 regra/validação, 429 quota, 500 erro genérico. Formato application/problem+json conforme RFC 9457 com code, requestId, errors opcionais. Não revelar stack trace ou dados de outro tenant.
 - DTOs recusam campos não declarados, em especial tenantId, actorId, quantidade contábil e papel onde não seja campo autorizado. Rotas de estado histórico não aceitam DELETE/PUT de movimentos.
-- POST /movements, /movements/{id}/reversals, /inspections e /integrations/sales exigem Idempotency-Key (UUID gerado pelo cliente e retido em retry) e deduplicação escopada por tenant/principal/operação. Vendas têm também externalEventId estável da integração; chaves de retry não substituem eventos. Em retry idêntico devolver o status e resultado original; payload diferente com mesma chave = 409. Para ações manuais usar idempotency_records com principal do tipo USER e chave genérica; guardar junto à transação. Para retry manual reter por 30 dias propostos; eventos externos duráveis enquanto movimento existir; limitar tamanho de chave.
+- POST /movements, /movements/{id}/reversals, /inspections e /integrations/sales exigem Idempotency-Key (UUID gerado pelo cliente e retido em retry) e deduplicação escopada por tenant/principal/operação. Vendas têm também externalEventId estável da integração; chaves de retry não substituem eventos. Em retry idêntico devolver o status e resultado original; payload diferente com mesma chave = 409. Para ações manuais usar idempotency_records com principal do tipo USER e chave genérica; guardar junto à transação. V4 preserva idempotência manual sem expiração automática; política de retenção antes da v1.0. Eventos externos duráveis enquanto movimento existir; limitar tamanho de chave.
 
 ## 2. Catálogo de operações planejadas
 
@@ -52,6 +52,8 @@ Todas as rotas de negócio assumem /api/v1.
 Gestor = OWNER ou MANAGER. API keys apenas onde escopos explícitos do documento de segurança forem permitidos; não acessam toda rota de leitura indiscriminadamente. O OpenAPI inicial especifica 58 operações, incluindo cadastro de apoio, administração, políticas e consultas por identificador. Revisar detalhes e testes por módulo antes de implementar; a especificação é um contrato proposto.
 
 PATCH de catálogo distingue campo ausente (preserva) de null explícito em categoryId, description, barcode e contact (remove). Outros campos não aceitam null. POST/PATCH JSON do catálogo limitado a 64 KiB; foto multipart limitada a 5 MiB e 16 megapixels. Consulte [catálogo](catalog.md).
+
+POST /movements e /movements/{id}/reversals exigem Idempotency-Key UUID; resposta idêntica 201 e Location da movimentação original em retry. Transferência e reversão são compensações atômicas. Quantidades são strings decimais estritas; saldo não negativo. Leia [estoque](inventory.md) para FEFO, proteção de lote vencido, regras de reversão e limites. Os alertas de mínimo/validade serão implementados na V5.
 
 ## 3. Sequências principais
 

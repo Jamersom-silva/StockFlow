@@ -134,7 +134,12 @@ public class CatalogService {
                 patch.active().or(old.active()),old.imageAvailable(),old.variants());
         if(p.active() || patch.categoryId().present()) activeCategory(t,p.categoryId());
         if(p.active() && p.variants().stream().noneMatch(Variant::active)) throw IdentityFailure.conflict("LAST_VARIANT","Produto ativo exige variante ativa.");
-        // A próxima etapa deve impedir alterações de rastreio/arquivamento incompatíveis com estoque e histórico.
+        // Não permitir que uma alteração de catálogo reinterprete posições, lotes ou políticas existentes.
+        if((p.stockManaged()!=old.stockManaged() || p.trackingMode()!=old.trackingMode()) && repo.productHasStockHistoryOrPolicy(t,id) ||
+                p.trackingMode()!=old.trackingMode() && repo.productHasBatches(t,id))
+            throw IdentityFailure.conflict("PRODUCT_STOCK_HISTORY","Configuração de estoque/rastreio protegida por histórico, lote ou política.");
+        if(old.active() && !p.active() && repo.productHasPositiveStockOrPolicy(t,id))
+            throw IdentityFailure.conflict("PRODUCT_IN_USE","Produto possui saldo ou política de estoque mínimo.");
         repo.updateProduct(t,p);audit(actor,"PRODUCT_UPDATED","PRODUCT",id,request);return p;
     }
 
@@ -156,7 +161,12 @@ public class CatalogService {
         if(v.active() && !old.active()) requireActive(parent);
         if(parent.active() && !v.active() && parent.variants().stream().noneMatch(other->other.active() && !other.id().equals(id)))
             throw IdentityFailure.conflict("LAST_VARIANT","Produto ativo exige variante ativa.");
-        // Unidade pode mudar enquanto não existem movimentações; a etapa de estoque adicionará a proteção de histórico.
+        // SKU, unidade e fração ficam estáveis depois do primeiro movimento ou política positiva.
+        if((!v.sku().equals(old.sku()) || !v.baseUnit().equals(old.baseUnit()) || v.fractionalAllowed()!=old.fractionalAllowed()) &&
+                repo.variantHasStockHistoryOrPolicy(t,id))
+            throw IdentityFailure.conflict("VARIANT_STOCK_HISTORY","SKU, unidade ou fração protegidos por histórico ou política.");
+        if(old.active() && !v.active() && repo.variantHasPositiveStockOrPolicy(t,id))
+            throw IdentityFailure.conflict("VARIANT_IN_USE","Variante possui saldo ou política de estoque mínimo.");
         repo.updateVariant(t,v);audit(actor,"VARIANT_UPDATED","VARIANT",id,request);return v;
     }
 

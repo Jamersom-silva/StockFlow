@@ -38,7 +38,7 @@ POST /api/v1/products (JSON):
 }
 ```
 
-Vestuário pode ter variantes de tamanho e cor; bebidas por unidade usam baseUnit "un" e fractionalAllowed false. Para acompanhar a validade sem controlar saldo, escolha trackingMode EXPIRY e stockManaged false. NONE, LOT e EXPIRY são os únicos modos. Lotes, movimentos, quantidades e estoque mínimo serão implementados nas próximas etapas.
+Vestuário pode ter variantes de tamanho e cor; bebidas por unidade usam baseUnit "un" e fractionalAllowed false. Para acompanhar a validade sem controlar saldo, escolha trackingMode EXPIRY e stockManaged false. NONE, LOT e EXPIRY são os únicos modos. Lotes, movimentos, quantidades e estoque mínimo são tratados no [módulo de estoque](inventory.md).
 
 ### Busca e regras
 
@@ -47,8 +47,8 @@ Vestuário pode ter variantes de tamanho e cor; bebidas por unidade usam baseUni
 - Produto nasce com variante inicial na mesma transação. Produto ativo precisa de pelo menos uma variante ativa. Produto arquivado torna suas variantes operacionalmente indisponíveis, mantendo os próprios estados para eventual reativação.
 - Limite inicial de 50 variantes por produto, incluindo arquivadas, e 20 atributos por variante com chave até 80 e valor até 128 caracteres. Listagens paginadas (até 100 por página), incluindo arquivados e campo active.
 - PATCH preserva campos ausentes; null em description, categoryId, barcode ou contact remove o valor; demais campos rejeitam null. Não é possível arquivar categoria usada por produto ativo.
-- Unidade base é um rótulo configurável de até 24 caracteres e fractionalAllowed informa se quantidades fracionárias serão aceitas. A validação de quantidade e a imutabilidade de unidade, rastreio e arquivamento em presença de histórico/saldo deverão ser adicionadas na etapa de estoque, antes de abrir movimentações.
-- Não existe quantidade contábil no catálogo; qualquer saldo será alterado somente por movimentos.
+- Unidade base é um rótulo configurável de até 24 caracteres e fractionalAllowed informa se quantidades fracionárias serão aceitas. A etapa de estoque já valida quantidade e protege unidade/SKU/rastreio contra alterações incompatíveis com histórico, saldo e política de mínimo.
+- Não existe quantidade contábil no catálogo; qualquer saldo é alterado somente por movimentos.
 
 ### Fotografias
 
