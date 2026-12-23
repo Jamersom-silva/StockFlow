@@ -1,6 +1,6 @@
-# StockFlow — Modelo de domínio e persistência v0.4
+# StockFlow — Modelo de domínio e persistência v0.5
 
-Status: modelagem aprovada. V1 (fundação), V2 (identidade, associação, convites, sessões e auditoria), V3 (catálogo e metadados de imagens), V4 (locais, lotes, posições, movimentos, idempotência manual e mínimo de estoque) e V5 (políticas de validade, conferências e alertas) implementadas; demais migrations planejadas. A versão efetiva de associação (`auth_version`) invalida JWTs após desativação/reativação; `rotated_at` permite detectar replay de refresh.
+Status: modelagem aprovada. V1 (fundação), V2 (identidade, associação, convites, sessões e auditoria), V3 (catálogo e metadados de imagens), V4 (locais, lotes, posições, movimentos, idempotência manual e mínimo de estoque) e V5 (políticas de validade, conferências e alertas) implementadas; relatórios são projeções de leitura e não exigem migration nova. Demais migrations planejadas. A versão efetiva de associação (`auth_version`) invalida JWTs após desativação/reativação; `rotated_at` permite detectar replay de refresh.
 
 ## 1. Conceitos e fronteiras
 
@@ -127,6 +127,6 @@ Nomes/ordens exatos serão definidos conforme implementação; migrations public
 - [x] Conferência sem PDV não inventa saldo gerenciado; divergência é apresentada e reconciliada.
 - [x] Limites de validade no fuso da empresa e alerta reexecutado sem duplicação.
 - [x] Transferência e reversão auditáveis, idempotência manual não duplica movimento.
-- [ ] PDF respeita tenant, origem da quantidade, data de emissão e última conferência.
+- [x] PDF respeita tenant, origem da quantidade, data de emissão e última conferência.
 
 Referências: [PostgreSQL — Constraints](https://www.postgresql.org/docs/16/ddl-constraints.html), [Explicit Locking](https://www.postgresql.org/docs/16/explicit-locking.html).

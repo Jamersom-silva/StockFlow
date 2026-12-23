@@ -26,6 +26,13 @@
     </properties>
 
     <dependencies>
+        <!-- PDF local e independente de serviço externo; licença Apache 2.0. -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.8</version>
+        </dependency>
+
         <!-- Camada HTTP, validação de entradas e segurança. JWT nesta etapa; API keys no módulo de integrações. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

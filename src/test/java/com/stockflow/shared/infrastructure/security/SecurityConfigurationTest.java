@@ -64,6 +64,10 @@ class SecurityConfigurationTest {
         mvc.perform(get("/api/v1/products").header("Authorization", "Bearer sample-token")).andExpect(status().isOk());
         mvc.perform(get("/api/v1/inventory").header("Authorization", "Bearer sample-token")).andExpect(status().isOk());
         mvc.perform(get("/api/v1/alerts").header("Authorization", "Bearer sample-token")).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/reports/inventory").header("Authorization", "Bearer sample-token")).andExpect(status().isForbidden());
+        given(identities.current(tenant,user)).willReturn(new IdentityPrincipal(user,tenant,Role.VIEWER,"viewer@example.com",0));
+        mvc.perform(get("/api/v1/reports/inventory").header("Authorization", "Bearer sample-token")).andExpect(status().isOk());
+        given(identities.current(tenant,user)).willReturn(new IdentityPrincipal(user,tenant,Role.OPERATOR,"worker@example.com",0));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/products")
                 .header("Authorization", "Bearer sample-token").contentType("application/json").content("{}")).andExpect(status().isForbidden());
         given(identities.current(tenant, user)).willReturn(new IdentityPrincipal(user, tenant, Role.OPERATOR, "worker@example.com", 1));
@@ -73,7 +77,7 @@ class SecurityConfigurationTest {
     @RestController
     static class ProbeController {
         // Controller exclusivo do teste: não representa endpoints reais de negócio.
-        @GetMapping({"/actuator/health", "/api/v1/products", "/api/v1/inventory", "/api/v1/alerts", "/v3/api-docs", "/actuator/env", "/api/v1/me", "/api/v1/memberships"})
+        @GetMapping({"/actuator/health", "/api/v1/products", "/api/v1/inventory", "/api/v1/alerts", "/api/v1/reports/inventory", "/v3/api-docs", "/actuator/env", "/api/v1/me", "/api/v1/memberships"})
         String probe() {
             return "probe";
         }
