@@ -3,7 +3,7 @@
   "info": {
     "title": "StockFlow REST API",
     "version": "0.3.0-draft",
-    "description": "Contrato de referência StockFlow: 48 de 58 operações implementadas nas etapas de identidade, catálogo, estoque e validades; demais planejadas. Consulte api-contracts.md."
+    "description": "Contrato de referência StockFlow: 53 de 58 operações implementadas nas etapas de identidade, catálogo, estoque, validades e relatórios; demais planejadas. Consulte api-contracts.md."
   },
   "servers": [
     {
@@ -1785,7 +1785,7 @@
       "get": {
         "operationId": "reportExpirations",
         "summary": "Exportar relatório de validades",
-        "description": "OWNER/MANAGER/VIEWER. Datas inclusivas, consulta corrente. PDF no MVP; CSV na evolução. Limite proposto 1000 linhas.",
+        "description": "JWT OWNER/MANAGER/VIEWER. Consulta corrente de lotes EXPIRY com evidência positiva; período de validade inclusivo; PDF com foto local e CSV sem foto. Até 1000 linhas, 24 MiB, 366 dias quando aplicável; quota e timeout. PDF de validade até 100 fotos distintas. Nenhum truncamento silencioso.",
         "security": [
           {
             "bearerAuth": []
@@ -1865,6 +1865,18 @@
                   "type": "string"
                 },
                 "description": "Attachment com nome gerado."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "example": "nosniff"
+                }
               }
             }
           },
@@ -1891,6 +1903,9 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
           }
         }
       }
@@ -3788,7 +3803,7 @@
       "get": {
         "operationId": "reportInventory",
         "summary": "Inventário geral",
-        "description": "OWNER/MANAGER/VIEWER; PDF no MVP conforme priorização; CSV na evolução. Período inclusivo no fuso da empresa quando aplicável; limite proposto 1000 linhas.",
+        "description": "JWT OWNER/MANAGER/VIEWER. Posições contábeis correntes, inclusive zero; não aceita datas. Até 1000 linhas, 24 MiB, 366 dias quando aplicável; quota e timeout. PDF de validade até 100 fotos distintas. Nenhum truncamento silencioso.",
         "security": [
           {
             "bearerAuth": []
@@ -3849,6 +3864,18 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "example": "nosniff"
+                }
               }
             }
           },
@@ -3875,6 +3902,9 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
           }
         }
       }
@@ -3883,7 +3913,7 @@
       "get": {
         "operationId": "reportMovements",
         "summary": "Movimentações",
-        "description": "OWNER/MANAGER/VIEWER; PDF no MVP conforme priorização; CSV na evolução. Período inclusivo no fuso da empresa quando aplicável; limite proposto 1000 linhas.",
+        "description": "JWT OWNER/MANAGER/VIEWER. Linhas de movimentos por instante de registro; transferências têm duas pernas. Até 1000 linhas, 24 MiB, 366 dias quando aplicável; quota e timeout. PDF de validade até 100 fotos distintas. Nenhum truncamento silencioso.",
         "security": [
           {
             "bearerAuth": []
@@ -3962,6 +3992,18 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "example": "nosniff"
+                }
               }
             }
           },
@@ -3988,6 +4030,9 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
           }
         }
       }
@@ -3996,7 +4041,7 @@
       "get": {
         "operationId": "reportLosses",
         "summary": "Perdas e descartes",
-        "description": "OWNER/MANAGER/VIEWER; PDF no MVP conforme priorização; CSV na evolução. Período inclusivo no fuso da empresa quando aplicável; limite proposto 1000 linhas.",
+        "description": "JWT OWNER/MANAGER/VIEWER. Descartes e reversões de descarte; perda líquida positiva/negativa, sem valor financeiro. Até 1000 linhas, 24 MiB, 366 dias quando aplicável; quota e timeout. PDF de validade até 100 fotos distintas. Nenhum truncamento silencioso.",
         "security": [
           {
             "bearerAuth": []
@@ -4075,6 +4120,18 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "example": "nosniff"
+                }
               }
             }
           },
@@ -4101,6 +4158,9 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
           }
         }
       }
@@ -4109,7 +4169,7 @@
       "get": {
         "operationId": "reportInspections",
         "summary": "Conferências físicas",
-        "description": "OWNER/MANAGER/VIEWER; PDF no MVP conforme priorização; CSV na evolução. Período inclusivo no fuso da empresa quando aplicável; limite proposto 1000 linhas.",
+        "description": "JWT OWNER/MANAGER/VIEWER. Histórico de observações físicas, sem alteração de saldo. Até 1000 linhas, 24 MiB, 366 dias quando aplicável; quota e timeout. PDF de validade até 100 fotos distintas. Nenhum truncamento silencioso.",
         "security": [
           {
             "bearerAuth": []
@@ -4188,6 +4248,18 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "example": "nosniff"
+                }
               }
             }
           },
@@ -4214,6 +4286,9 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
           }
         }
       }
@@ -6651,6 +6726,16 @@
       },
       "Problem415": {
         "description": "Formato não aceito",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Problem503": {
+        "description": "Relatório excedeu o orçamento de tempo; reduza os filtros.",
         "content": {
           "application/problem+json": {
             "schema": {

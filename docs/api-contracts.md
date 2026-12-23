@@ -1,6 +1,6 @@
-# StockFlow — Contratos REST v0.4
+# StockFlow — Contratos REST v0.5
 
-Status: 48 operações de identidade, catálogo, estoque e validades implementadas; restante planejado. [OpenAPI 3.1](openapi.json) é o contrato de referência completo. Reavaliar esquemas por módulo, executar lint da especificação e testes de conformidade antes do release.
+Status: 53 operações de identidade, catálogo, estoque, validades e relatórios implementadas; restante planejado. [OpenAPI 3.1](openapi.json) é o contrato de referência completo. Reavaliar esquemas por módulo, executar lint da especificação e testes de conformidade antes do release.
 
 ## 1. Convenções
 
@@ -87,7 +87,7 @@ Consulta/alteração de política por produto EXPIRY, conferências imutáveis, 
 ### PDF de validade
 
 GET /reports/expirations?from=2027-01-01&to=2027-01-31&format=pdf
-Filtrar validade no intervalo inclusivo em data civil local (não data de cadastro), local e categoria opcionais. Relatório corrente, não reconstrução histórica de estoque. Resposta application/pdf via attachment com nome gerado; cabeçalho da empresa, intervalo e data de emissão, foto opcional, SKU/nome, local, lote, validade, saldo registrado, quantidade observada, última conferência, severidade e marca de desatualizado. Indicar se relatório usa saldo ou observação; exibir ambos quando presentes. CSV opcional na evolução. Respeitar limites de segurança do documento de ameaças; nenhum link público de download.
+Filtrar validade no intervalo inclusivo em data civil local (não data de cadastro), local e categoria opcionais. Relatório corrente, não reconstrução histórica de estoque. Resposta application/pdf via attachment com nome gerado; cabeçalho da empresa, intervalo e data de emissão, foto opcional, SKU/nome, local, lote, validade, saldo registrado, quantidade observada, última conferência, severidade e marca de desatualizado. Indicar se relatório usa saldo ou observação; exibir ambos quando presentes. CSV disponível sem imagens. As cinco rotas de relatórios usam JWT (OWNER/MANAGER/VIEWER), 1000 linhas, 100 fotos distintas no PDF de validade, 24 MiB, intervalo máximo de 366 dias, quota e timeout. Estoque é corrente e não aceita datas; movimentos, perdas e conferências filtram instante do registro por intervalo civil inclusivo. Perda é somente descarte e suas reversões. Veja [relatórios](reports.md). Nenhum link público de download.
 
 ## 4. Critérios de aceitação
 

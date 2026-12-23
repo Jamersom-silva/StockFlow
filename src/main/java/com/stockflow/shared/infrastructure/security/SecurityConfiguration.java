@@ -87,6 +87,9 @@ public class SecurityConfiguration {
             authorize.requestMatchers(HttpMethod.GET,"/api/v1/products/*/expiration-policy","/api/v1/inspections","/api/v1/inspections/*","/api/v1/alerts").authenticated();
             authorize.requestMatchers(HttpMethod.PUT,"/api/v1/products/*/expiration-policy").hasAnyRole("OWNER","MANAGER");
             authorize.requestMatchers(HttpMethod.POST,"/api/v1/inspections","/api/v1/alerts/*/acknowledgement").hasAnyRole("OWNER","MANAGER","OPERATOR");
+            // Relatórios carregam dados de toda a empresa: operadores não exportam.
+            authorize.requestMatchers(HttpMethod.GET,"/api/v1/reports/expirations","/api/v1/reports/inventory","/api/v1/reports/movements",
+                    "/api/v1/reports/losses","/api/v1/reports/inspections").hasAnyRole("OWNER","MANAGER","VIEWER");
             authorize.anyRequest().denyAll();
         });
         return http.build();

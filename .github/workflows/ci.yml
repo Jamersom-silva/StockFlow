@@ -186,6 +186,20 @@ jobs:
           with urllib.request.urlopen(urllib.request.Request(base+"/alerts",headers=auth),timeout=15) as response:
               restored=json.load(response)["items"]
           assert acknowledged in restored
+          # Exporta validade real em PDF e CSV antes de zerar a observação.
+          # Foto de produto usa a mesma imagem PNG já sanitizada.
+          path=base+"/products/"+expiry["id"]+"/image"
+          req=urllib.request.Request(path,data=multipart,method="PUT",headers={**auth,"Content-Type":"multipart/form-data; boundary="+boundary})
+          with urllib.request.urlopen(req,timeout=15) as response:
+              assert response.status==204
+          reports=base+"/reports/expirations?from="+yesterday+"&to="+yesterday
+          with urllib.request.urlopen(urllib.request.Request(reports,headers=auth),timeout=35) as response:
+              assert response.headers.get_content_type()=="application/pdf"
+              assert "attachment" in response.headers["Content-Disposition"] and response.headers["Cache-Control"]=="no-store"
+              assert response.read().startswith(b"%PDF-")
+          with urllib.request.urlopen(urllib.request.Request(reports+"&format=csv",headers=auth),timeout=35) as response:
+              assert response.headers.get_content_type()=="text/csv"
+              assert "SMOKE-LOTE" in response.read().decode("utf-8-sig")
           post("/inspections",{**obs,"observedQuantity":"0"},key=str(uuid.uuid4()))
           with urllib.request.urlopen(urllib.request.Request(base+"/alerts",headers=auth),timeout=15) as response:
               assert json.load(response)["totalElements"]==0

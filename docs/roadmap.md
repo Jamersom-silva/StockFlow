@@ -1,6 +1,6 @@
 # StockFlow — Checklist mestre
 
-Atualizado em 2026-12-23. Ponto de retomada: fase 7 (etapa 08 do chat), validades. Estoque aprovado e incorporado à main no PR #5.
+Atualizado em 2026-12-23. Ponto de retomada: fase 8 (etapa 09 do chat), relatórios. Validades aprovadas e incorporadas à main no PR #6.
 
 ## Fases
 - [x] 0. Repositório, licença MIT e workflow CI inicial (validado na fase 3).
@@ -10,8 +10,8 @@ Atualizado em 2026-12-23. Ponto de retomada: fase 7 (etapa 08 do chat), validade
 - [x] 4. Identidade: empresas, usuários, JWT, RBAC, auditoria e testes de isolamento.
 - [x] 5. Catálogo: produtos, variantes, categorias, fornecedores, unidades, fotos e testes.
 - [x] 6. Estoque: locais, saldos, entradas, saídas, ajustes, transferências, concorrência e estoque mínimo.
-- [ ] 7. Validades: lotes opcionais, conferência física, FEFO, descarte, scheduler, alertas e testes de datas.
-- [ ] 8. Relatórios: PDF de validade com fotos, urgência e última conferência; estoque, movimentos, perdas; CSV na evolução.
+- [x] 7. Validades: lotes opcionais, conferência física, FEFO, descarte, scheduler, alertas e testes de datas.
+- [ ] 8. Relatórios: PDF de validade com fotos, urgência e última conferência; estoque, movimentos, perdas e conferências; CSV.
 - [ ] 9. Integrações: API keys, escopos, revogação, idempotência, cancelamentos, devoluções e reconciliação.
 - [ ] 10. Interface de referência: conferência móvel, fotos, alertas sonoros e acessibilidade.
 - [ ] 11. Qualidade e release: testes ponta a ponta, revisão de segurança, desempenho, backup/restauração, documentação de instalação, publicação Docker no GHCR, tag e release v1.0.
@@ -59,8 +59,16 @@ Atualizado em 2026-12-23. Ponto de retomada: fase 7 (etapa 08 do chat), validade
 - [x] Sete novas operações REST, RBAC, isolamento tenant, severidade configurável, reconhecimento e episódios.
 - [x] Reavaliação no startup/periódica e junto a movimentações, conferências, políticas e mínimo local.
 - [x] Guia de validades, contrato OpenAPI, testes de integração e smoke Compose ampliados.
-- [ ] CI e revisão do PR de validades antes de avançar para relatórios.
+- [x] [PR #6](https://github.com/Jamersom-silva/StockFlow/pull/6) incorporado; [CI de validades](https://github.com/Jamersom-silva/StockFlow/actions/runs/51315601240) aprovado.
 - [ ] Antes da v1.0: benchmark de reavaliação e contenção, restauração/reinício, retenção de histórico e observabilidade.
+
+## Checkpoint da fase 8 (etapa 09 do chat)
+- [x] Cinco operações REST para relatórios PDF/CSV; consulta de validades e estoque corrente, históricos por período.
+- [x] PDF com fotos privadas, fonte incorporada, paginação e cabeçalho de filtros; CSV protegido contra fórmulas.
+- [x] Isolamento tenant, RBAC, limites de linhas, fotos, bytes, concorrência, período e orçamento de tempo.
+- [x] Testes de exportação, segurança e integração; contrato, guia e smoke Compose ampliados.
+- [ ] CI e revisão do PR de relatórios antes de avançar para API Keys e integrações.
+- [ ] Antes da v1.0: benchmark de exportação, dependências e observabilidade.
 
 ## Critério de conclusão
 Cada fase requer implementação aplicável, testes aprovados, documentação atualizada e evidência de commit/PR. A fase 0 representa somente configuração inicial do CI; sua validação real ocorre na fase 3. CD entrega imagens, não hospeda SaaS. ADRs propostos devem ser revisados antes da implementação correspondente.

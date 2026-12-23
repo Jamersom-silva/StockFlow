@@ -580,6 +580,80 @@ class FoundationIT {
         assertThat(call("GET","/alerts",token,null,200).path("totalElements").asLong()).isEqualTo(2);
     }
 
+    @Test
+    void exportsReportsWithPhotosAndTenantBoundaries() throws Exception {
+        UUID tenant=UUID.randomUUID(),other=UUID.randomUUID();
+        String token=owner(tenant,"Comércio Relatório"),foreign=owner(other,"Empresa Estranha"),loc=defaultLocation(token);
+        String op=member(tenant,token,"OPERATOR"),viewer=member(tenant,token,"VIEWER");
+        LocalDate today=LocalDate.now(ZoneId.of("America/Recife"));
+        String cat=call("POST","/categories",token,Map.of("name","Laticínios"),201).path("id").asText();
+        String foreignCat=call("POST","/categories",foreign,Map.of("name","Privado"),201).path("id").asText();
+        var product=call("POST","/products",token,Map.of("name","Queijo São João","categoryId",cat,"stockManaged",false,"trackingMode","EXPIRY",
+                "initialVariant",Map.of("sku","PDF-01","baseUnit","un","fractionalAllowed",false)),201);
+        String v=variantId(product),pid=product.path("id").asText();
+        String b=lot(token,v,"LOTE-PDF",today.plusDays(1)),outside=lot(token,v,"FORA-DO-PERIODO",today.plusDays(20)),empty=lot(token,v,"SEM-EVIDENCIA",today.plusDays(1));
+        inspect(op,observation(v,loc,b,"5"),201);inspect(op,observation(v,loc,outside,"2"),201);
+        var png=new ByteArrayOutputStream();ImageIO.write(new BufferedImage(40,20,BufferedImage.TYPE_INT_RGB),"png",png);
+        upload("/products/"+pid+"/image",token,png.toByteArray(),204);
+        String query="?from="+today+"&to="+today.plusDays(1);
+        String path="/reports/expirations"+query+"&locationId="+loc+"&categoryId="+cat;
+        assertThat(get("/api/v1/reports/expirations"+query).statusCode()).isEqualTo(401);
+        download(path,op,403);download(path,foreign,404);
+        download("/reports/expirations"+query+"&categoryId="+foreignCat,token,404);
+        download("/reports/expirations",token,422);
+        download("/reports/expirations?from="+today+"&to="+today.plusDays(367),token,422);
+        download("/reports/expirations"+query+"&tenantId="+other,token,400);
+        var attachment=download(path,viewer,200);
+        assertThat(attachment.headers().firstValue("Content-Type").orElse("")).contains("application/pdf");
+        assertThat(attachment.headers().firstValue("Content-Disposition").orElse("")).contains("attachment","stockflow-validade");
+        assertThat(attachment.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        try(var pdf=org.apache.pdfbox.Loader.loadPDF(attachment.body())){
+            String text=new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
+            assertThat(text).contains("Comércio Relatório","Queijo São João","LOTE-PDF","Crítico","Observação")
+                    .doesNotContain("FORA-DO-PERIODO","SEM-EVIDENCIA","Empresa Estranha");
+            boolean hasPhoto=false;
+            for(var key:pdf.getPage(0).getResources().getXObjectNames())
+                if(pdf.getPage(0).getResources().getXObject(key) instanceof org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject)hasPhoto=true;
+            assertThat(hasPhoto).isTrue();
+        }
+        String csv=new String(download(path+"&format=csv",viewer,200).body(),StandardCharsets.UTF_8);
+        assertThat(csv).contains("\"LOTE-PDF\"","\"\""+","+"\"5\"").doesNotContain("FORA-DO-PERIODO","SEM-EVIDENCIA");
+        String emptyCsv=new String(download("/reports/expirations"+query+"&format=csv",foreign,200).body(),StandardCharsets.UTF_8);
+        assertThat(emptyCsv.lines().count()).isEqualTo(1);
+
+        // As consultas históricas e correntes usam a mesma fronteira tenant e datas inclusivas.
+        String managed=variantId(stockProduct(token,"REL-SALDO","NONE",true,true));
+        record(token,move("IN",managed,loc,"10"),201);
+        var discarded=record(token,move("DISCARD",managed,loc,"4"),201);
+        String movement=discarded.path("id").asText(),position=discarded.path("lines").get(0).path("positionId").asText();
+        keyed("POST","/movements/"+movement+"/reversals",token,UUID.randomUUID().toString(),
+                Map.of("reason","Correção de descarte","lines",List.of(Map.of("positionId",position,"quantity","1"))),201);
+        String hist="?from="+today+"&to="+today+"&format=csv";
+        String inventory=new String(download("/reports/inventory?format=csv",viewer,200).body(),StandardCharsets.UTF_8);
+        assertThat(inventory).contains("REL-SALDO","\"7\"").doesNotContain("PDF-01");
+        String movements=new String(download("/reports/movements"+hist,viewer,200).body(),StandardCharsets.UTF_8);
+        assertThat(movements).contains("IN","DISCARD","REVERSAL","\"-4\"");
+        String losses=new String(download("/reports/losses"+hist,viewer,200).body(),StandardCharsets.UTF_8);
+        assertThat(losses).contains("DISCARD","REVERSAL","\"4\"","\"-1\"").doesNotContain("\"IN\"");
+        String inspections=new String(download("/reports/inspections"+hist,viewer,200).body(),StandardCharsets.UTF_8);
+        assertThat(inspections).contains("LOTE-PDF","FORA-DO-PERIODO","Sem saldo gerenciado");
+        for(String route:List.of("/reports/inventory","/reports/movements?from="+today+"&to="+today,
+                "/reports/losses?from="+today+"&to="+today,"/reports/inspections?from="+today+"&to="+today)){
+            try(var pdf=org.apache.pdfbox.Loader.loadPDF(download(route,token,200).body())){
+                assertThat(pdf.getNumberOfPages()).isPositive();
+                assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf)).contains("Comércio Relatório");
+            }
+        }
+        // Fixture em volume: a API deve falhar explicitamente e não truncar o histórico.
+        jdbc.update("""
+            INSERT INTO inspections(id,tenant_id,variant_id,location_id,batch_id,observed_quantity,observed_at,observed_by_user_id,stock_managed,notes)
+            SELECT gen_random_uuid(),?,?,?, ?,0,now(),(SELECT user_id FROM memberships WHERE tenant_id=? AND role='OWNER' LIMIT 1),false,'fixture'
+            FROM generate_series(1,1000)
+            """,tenant,UUID.fromString(v),UUID.fromString(loc),UUID.fromString(b),tenant);
+        var excessive=download("/reports/inspections"+hist,viewer,422);
+        assertThat(json.readTree(excessive.body()).path("code").asText()).isEqualTo("REPORT_LIMIT");
+    }
+
     private JsonNode login(UUID company, String email, String password, int expected) throws Exception {
         return call("POST", "/auth/login", null, Map.of("companyId",company.toString(),"email",email,"password",password), expected);
     }
