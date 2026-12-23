@@ -141,13 +141,15 @@ public class JdbcCatalogRepository implements CatalogRepository {
     }
     private boolean productStock(UUID t,UUID p,boolean positiveOnly) {
         return count("SELECT count(*) FROM stock_positions s JOIN variants v ON v.tenant_id=s.tenant_id AND v.id=s.variant_id WHERE s.tenant_id=? AND v.product_id=?"+(positiveOnly?" AND s.quantity>0":""),t,p)>0 ||
-                count("SELECT count(*) FROM minimum_stock_policies m JOIN variants v ON v.tenant_id=m.tenant_id AND v.id=m.variant_id WHERE m.tenant_id=? AND v.product_id=? AND m.minimum_quantity>0",t,p)>0;
+                count("SELECT count(*) FROM minimum_stock_policies m JOIN variants v ON v.tenant_id=m.tenant_id AND v.id=m.variant_id WHERE m.tenant_id=? AND v.product_id=? AND m.minimum_quantity>0",t,p)>0 ||
+                count("SELECT count(*) FROM "+(positiveOnly?"latest_inspections":"inspections")+" i JOIN variants v ON v.tenant_id=i.tenant_id AND v.id=i.variant_id WHERE i.tenant_id=? AND v.product_id=?"+(positiveOnly?" AND i.observed_quantity>0":""),t,p)>0;
     }
     @Override public boolean productHasStockHistoryOrPolicy(UUID t,UUID p) {return productStock(t,p,false);}
     @Override public boolean productHasPositiveStockOrPolicy(UUID t,UUID p) {return productStock(t,p,true);}
     private boolean variantStock(UUID t,UUID v,boolean positiveOnly) {
         return count("SELECT count(*) FROM stock_positions WHERE tenant_id=? AND variant_id=?"+(positiveOnly?" AND quantity>0":""),t,v)>0 ||
-                count("SELECT count(*) FROM minimum_stock_policies WHERE tenant_id=? AND variant_id=? AND minimum_quantity>0",t,v)>0;
+                count("SELECT count(*) FROM minimum_stock_policies WHERE tenant_id=? AND variant_id=? AND minimum_quantity>0",t,v)>0 ||
+                count("SELECT count(*) FROM "+(positiveOnly?"latest_inspections":"inspections")+" WHERE tenant_id=? AND variant_id=?"+(positiveOnly?" AND observed_quantity>0":""),t,v)>0;
     }
     @Override public boolean variantHasStockHistoryOrPolicy(UUID t,UUID v) {return variantStock(t,v,false);}
     @Override public boolean variantHasPositiveStockOrPolicy(UUID t,UUID v) {return variantStock(t,v,true);}

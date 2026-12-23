@@ -235,7 +235,7 @@ class FoundationIT {
         String op=login(a,operator,password,200).path("accessToken").asText();
         call("GET","/products/"+product,op,null,200);
         call("POST","/products",op,body,403);
-        call("GET","/alerts",ta,null,403);
+        call("GET","/alerts",ta,null,200);
 
         // Envio/replace/download/delete real: arquivo privado, nome original ignorado e autorização por tenant.
         String imagePath="/products/"+product+"/image";
@@ -452,6 +452,132 @@ class FoundationIT {
     }
     private CompletableFuture<HttpResponse<String>> concurrent(String token,String key,Object body) {
         return CompletableFuture.supplyAsync(()->{try{return send("POST","/movements",token,key,body);}catch(Exception e){throw new java.util.concurrent.CompletionException(e);}});
+    }
+
+    private Map<String,Object> observation(String variant,String loc,String lot,String qty) {
+        return new HashMap<>(Map.of("variantId",variant,"locationId",loc,"batchId",lot,"observedQuantity",qty));
+    }
+    private JsonNode inspect(String token,Map<String,Object> input,int status) throws Exception {
+        return keyed("POST","/inspections",token,UUID.randomUUID().toString(),input,status);
+    }
+    private JsonNode onlyAlert(String token) throws Exception {
+        var alerts=call("GET","/alerts",token,null,200);
+        assertThat(alerts.path("totalElements").asLong()).isEqualTo(1);
+        return alerts.path("items").get(0);
+    }
+    private void scanAt(UUID tenant,java.time.Instant when) {
+        new org.springframework.transaction.support.TransactionTemplate(txManager).executeWithoutResult(status->{
+            inventoryRepository.lockTenant(tenant,true).orElseThrow();
+            expirationRepository.reconcile(tenant,null,when);
+        });
+    }
+    @Autowired private org.springframework.transaction.PlatformTransactionManager txManager;
+    @Autowired private com.stockflow.inventory.application.InventoryRepository inventoryRepository;
+    @Autowired private com.stockflow.expiration.application.ExpirationRepository expirationRepository;
+    @Autowired private com.stockflow.expiration.infrastructure.scheduling.ExpirationScheduler expirationScheduler;
+
+    @Test
+    void manualExpirationInspectionIdempotencyAndEpisodes() throws Exception {
+        UUID tenant=UUID.randomUUID(),other=UUID.randomUUID();
+        String token=owner(tenant,"Bebidas"),foreign=owner(other,"Outra empresa"),loc=defaultLocation(token);
+        String op=member(tenant,token,"OPERATOR"),viewer=member(tenant,token,"VIEWER");
+        var product=stockProduct(token,"MAN-VAL","EXPIRY",false,false);
+        String v=variantId(product),pid=product.path("id").asText();
+        LocalDate today=LocalDate.now(ZoneId.of("America/Recife"));
+        String b=lot(token,v,"A",today.plusDays(10));
+        assertThat(call("GET","/alerts",token,null,200).path("totalElements").asLong()).isZero();
+        var body=observation(v,loc,b,"5");
+        keyed("POST","/inspections",op,null,body,400);
+        inspect(viewer,body,403);inspect(foreign,body,404);
+        inspect(op,with(body,"observedQuantity",5),400);
+        inspect(op,with(body,"observedQuantity","1.5"),422);
+        inspect(op,with(body,"tenantId",other.toString()),400);
+        String key=UUID.randomUUID().toString();
+        var first=keyed("POST","/inspections",op,key,body,201);
+        assertThat(keyed("POST","/inspections",op,key,with(body,"observedQuantity","5.000"),201)).isEqualTo(first);
+        keyed("POST","/inspections",op,key,with(body,"observedQuantity","6"),409);
+        assertThat(call("GET","/inspections",viewer,null,200).path("totalElements").asLong()).isEqualTo(1);
+        call("GET","/inspections/"+first.path("id").asText(),foreign,null,404);
+        assertThat(call("GET","/inventory",token,null,200).path("totalElements").asLong()).isZero();
+        var alert=onlyAlert(viewer);String alertId=alert.path("id").asText();
+        assertThat(alert.path("recordedQuantity").isNull()).isTrue();assertThat(alert.path("observedQuantity").asText()).isEqualTo("5");
+        assertThat(alert.path("severity").asText()).isEqualTo("ATTENTION");
+        assertThat(alert.path("episode").asLong()).isEqualTo(1);
+        call("POST","/alerts/"+alertId+"/acknowledgement",viewer,null,403);
+        call("POST","/alerts/"+alertId+"/acknowledgement",foreign,null,404);
+        var ack=call("POST","/alerts/"+alertId+"/acknowledgement",op,null,200);
+        assertThat(ack.path("state").asText()).isEqualTo("ACKNOWLEDGED");
+        assertThat(call("POST","/alerts/"+alertId+"/acknowledgement",op,null,200)).isEqualTo(ack);
+        expirationScheduler.scan();assertThat(onlyAlert(token)).isEqualTo(ack);
+
+        // Avança data civil no fuso Recife: exatos dois dias e, depois, vencido.
+        var later=today.plusDays(8).atStartOfDay(ZoneId.of("America/Recife")).toInstant();
+        scanAt(tenant,later);var escalated=onlyAlert(token);
+        assertThat(escalated.path("id").asText()).isEqualTo(alertId);
+        assertThat(escalated.path("severity").asText()).isEqualTo("URGENT");
+        assertThat(escalated.path("state").asText()).isEqualTo("OPEN");assertThat(escalated.path("stale").asBoolean()).isTrue();
+        scanAt(tenant,today.plusDays(10).atStartOfDay(ZoneId.of("America/Recife")).toInstant());
+        assertThat(onlyAlert(token).path("severity").asText()).isEqualTo("CRITICAL");
+        var localMidnight=today.plusDays(11).atStartOfDay(ZoneId.of("America/Recife")).toInstant();
+        // Já é o dia seguinte em UTC, mas a validade segue o calendário civil da empresa.
+        scanAt(tenant,localMidnight.minusSeconds(1));
+        assertThat(onlyAlert(token).path("severity").asText()).isEqualTo("CRITICAL");
+        scanAt(tenant,localMidnight);
+        assertThat(onlyAlert(token).path("severity").asText()).isEqualTo("EXPIRED");
+
+        call("PATCH","/products/"+pid,token,Map.of("active",false),409);
+        call("PATCH","/products/"+pid,token,Map.of("stockManaged",true),409);
+        call("PATCH","/variants/"+v,token,Map.of("fractionalAllowed",true),409);
+        inspect(op,with(body,"observedQuantity","0"),201);
+        assertThat(call("GET","/alerts",token,null,200).path("totalElements").asLong()).isZero();
+        assertThat(call("GET","/alerts?state=RESOLVED",token,null,200).path("totalElements").asLong()).isEqualTo(1);
+        call("POST","/alerts/"+alertId+"/acknowledgement",op,null,409);
+        inspect(op,body,201);var reopened=onlyAlert(token);
+        assertThat(reopened.path("episode").asLong()).isEqualTo(2);
+        assertThat(reopened.path("id").asText()).isNotEqualTo(alertId);
+        assertThat(call("GET","/alerts",foreign,null,200).path("totalElements").asLong()).isZero();
+        assertThat(jdbc.queryForObject("SELECT has_table_privilege(current_user,'stockflow.inspections','UPDATE')",Boolean.class)).isFalse();
+    }
+
+    @Test
+    void managedExpirationDivergencePolicyAndMinimumStock() throws Exception {
+        UUID tenant=UUID.randomUUID();String token=owner(tenant,"Varejo"),loc=defaultLocation(token),op=member(tenant,token,"OPERATOR");
+        var product=stockProduct(token,"VAL-SALDO","EXPIRY",true,true);
+        String v=variantId(product),pid=product.path("id").asText();
+        LocalDate today=LocalDate.now(ZoneId.of("America/Recife"));
+        String b=lot(token,v,"L1",today.plusDays(20));
+        var base=call("GET","/products/"+pid+"/expiration-policy",token,null,200);
+        assertThat(base.path("preventiveDays").asInt()).isEqualTo(30);
+        var policy=Map.of("preventiveDays",40,"attentionDays",25,"urgentDays",21,"criticalDays",1,"staleDays",5);
+        call("PUT","/products/"+pid+"/expiration-policy",op,policy,403);
+        call("PUT","/products/"+pid+"/expiration-policy",token,with(new HashMap<String,Object>(policy),"criticalDays",21),422);
+        call("PUT","/products/"+pid+"/expiration-policy",token,policy,200);
+        record(token,with(move("IN",v,loc,"5"),"batchId",b),201);
+        var alert=onlyAlert(token);assertThat(alert.path("severity").asText()).isEqualTo("URGENT");
+        assertThat(alert.path("recordedQuantity").asText()).isEqualTo("5");
+        var obs=observation(v,loc,b,"2.5");inspect(op,obs,201);
+        assertThat(balance(token,v,loc)).isEqualTo("5");
+        record(token,with(move("OUT",v,loc,"5"),"batchId",b),201);
+        alert=onlyAlert(token);
+        assertThat(alert.path("recordedQuantity").asText()).isEqualTo("0");
+        assertThat(alert.path("observedQuantity").asText()).isEqualTo("2.5");
+        inspect(op,with(obs,"observedQuantity","0"),201);
+        assertThat(call("GET","/alerts",token,null,200).path("totalElements").asLong()).isZero();
+        // Mínimo é avaliado na soma contábil por variante/local; não depende da observação.
+        String min="/variants/"+v+"/minimum-stock/"+loc;
+        call("PUT",min,token,Map.of("minimumQuantity","3"),200);
+        alert=onlyAlert(token);assertThat(alert.path("type").asText()).isEqualTo("LOW_STOCK");
+        assertThat(alert.path("recordedQuantity").asText()).isEqualTo("0");
+        record(token,with(move("IN",v,loc,"3"),"batchId",b),201);
+        alert=onlyAlert(token);assertThat(alert.path("type").asText()).isEqualTo("EXPIRATION");
+        inspect(op,with(obs,"observedQuantity","0"),201);
+        assertThat(onlyAlert(token).path("recordedQuantity").asText()).isEqualTo("3");
+        record(token,with(move("OUT",v,loc,"1"),"batchId",b),201);
+        assertThat(call("GET","/alerts",token,null,200).path("totalElements").asLong()).isEqualTo(2);
+        call("PATCH","/company",token,Map.of("stockAlertEnabled",false),200);
+        assertThat(onlyAlert(token).path("type").asText()).isEqualTo("EXPIRATION");
+        call("PATCH","/company",token,Map.of("stockAlertEnabled",true),200);
+        assertThat(call("GET","/alerts",token,null,200).path("totalElements").asLong()).isEqualTo(2);
     }
 
     private JsonNode login(UUID company, String email, String password, int expected) throws Exception {

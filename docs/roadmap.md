@@ -1,6 +1,6 @@
 # StockFlow — Checklist mestre
 
-Atualizado em 2026-12-22. Ponto de retomada: fase 6 (etapa 07 do chat), estoque. Catálogo aprovado e incorporado à main no PR #4.
+Atualizado em 2026-12-23. Ponto de retomada: fase 7 (etapa 08 do chat), validades. Estoque aprovado e incorporado à main no PR #5.
 
 ## Fases
 - [x] 0. Repositório, licença MIT e workflow CI inicial (validado na fase 3).
@@ -9,7 +9,7 @@ Atualizado em 2026-12-22. Ponto de retomada: fase 6 (etapa 07 do chat), estoque.
 - [x] 3. Fundação: Java 21, Spring Boot, Maven, PostgreSQL, Flyway, Docker Compose, configuração externa, testes de integração e CI real.
 - [x] 4. Identidade: empresas, usuários, JWT, RBAC, auditoria e testes de isolamento.
 - [x] 5. Catálogo: produtos, variantes, categorias, fornecedores, unidades, fotos e testes.
-- [ ] 6. Estoque: locais, saldos, entradas, saídas, ajustes, transferências, concorrência e estoque mínimo.
+- [x] 6. Estoque: locais, saldos, entradas, saídas, ajustes, transferências, concorrência e estoque mínimo.
 - [ ] 7. Validades: lotes opcionais, conferência física, FEFO, descarte, scheduler, alertas e testes de datas.
 - [ ] 8. Relatórios: PDF de validade com fotos, urgência e última conferência; estoque, movimentos, perdas; CSV na evolução.
 - [ ] 9. Integrações: API keys, escopos, revogação, idempotência, cancelamentos, devoluções e reconciliação.
@@ -51,8 +51,16 @@ Atualizado em 2026-12-22. Ponto de retomada: fase 6 (etapa 07 do chat), estoque.
 - [x] 13 operações de estoque: entradas/saídas/ajustes/transferências/descartes, reversões, FEFO, consulta paginada.
 - [x] RBAC, proteção contra saldo negativo, histórico append-only, guarda de catálogo, idempotência e concorrência.
 - [x] Testes locais e de integração versionados, smoke Docker ampliado, contrato e guia de uso atualizados.
-- [ ] CI e revisão do PR de estoque antes de iniciar conferências, políticas de validade e alertas.
-- [ ] Antes da v1.0: benchmark de contenção por tenant, política de retenção de idempotência e testes de restauração. V5 adicionará invariantes de observações/alertas e reavaliação imediata de estoque/validade.
+- [x] [PR #5](https://github.com/Jamersom-silva/StockFlow/pull/5) incorporado; [CI de estoque](https://github.com/Jamersom-silva/StockFlow/actions/runs/51184219502) aprovado.
+- [ ] Antes da v1.0: benchmark de contenção por tenant, política de retenção de idempotência e testes de restauração. V5 adiciona invariantes de observações/alertas e reavaliação imediata de estoque/validade.
+
+## Checkpoint da fase 7 (etapa 08 do chat)
+- [x] Migration V5: política por produto, conferência imutável, evidência recente, idempotência e alertas persistidos.
+- [x] Sete novas operações REST, RBAC, isolamento tenant, severidade configurável, reconhecimento e episódios.
+- [x] Reavaliação no startup/periódica e junto a movimentações, conferências, políticas e mínimo local.
+- [x] Guia de validades, contrato OpenAPI, testes de integração e smoke Compose ampliados.
+- [ ] CI e revisão do PR de validades antes de avançar para relatórios.
+- [ ] Antes da v1.0: benchmark de reavaliação e contenção, restauração/reinício, retenção de histórico e observabilidade.
 
 ## Critério de conclusão
 Cada fase requer implementação aplicável, testes aprovados, documentação atualizada e evidência de commit/PR. A fase 0 representa somente configuração inicial do CI; sua validação real ocorre na fase 3. CD entrega imagens, não hospeda SaaS. ADRs propostos devem ser revisados antes da implementação correspondente.

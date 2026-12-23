@@ -83,6 +83,10 @@ public class SecurityConfiguration {
             authorize.requestMatchers(HttpMethod.POST,"/api/v1/locations","/api/v1/movements/*/reversals").hasAnyRole("OWNER","MANAGER");
             authorize.requestMatchers(HttpMethod.PATCH,"/api/v1/locations/*").hasAnyRole("OWNER","MANAGER");
             authorize.requestMatchers(HttpMethod.PUT,"/api/v1/variants/*/minimum-stock/*").hasAnyRole("OWNER","MANAGER");
+            // Validades: VIEWER apenas lê; operadores registram observação e reconhecem, gestores configuram.
+            authorize.requestMatchers(HttpMethod.GET,"/api/v1/products/*/expiration-policy","/api/v1/inspections","/api/v1/inspections/*","/api/v1/alerts").authenticated();
+            authorize.requestMatchers(HttpMethod.PUT,"/api/v1/products/*/expiration-policy").hasAnyRole("OWNER","MANAGER");
+            authorize.requestMatchers(HttpMethod.POST,"/api/v1/inspections","/api/v1/alerts/*/acknowledgement").hasAnyRole("OWNER","MANAGER","OPERATOR");
             authorize.anyRequest().denyAll();
         });
         return http.build();

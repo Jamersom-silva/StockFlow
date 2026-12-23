@@ -9,6 +9,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.stockflow.expiration.application.AlertEvaluator;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -27,13 +28,14 @@ public class IdentityService {
     private final AccessTokenIssuer jwt;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private final AlertEvaluator alerts;
     private final String dummyHash;
     private static final Duration REFRESH_TTL = Duration.ofDays(7);
     private static final Duration INVITE_TTL = Duration.ofHours(24);
 
     public IdentityService(IdentityRepository repo, PasswordEncoder passwords, AccessTokenIssuer jwt,
-                           PlatformTransactionManager manager, Clock clock) {
-        this.repo=repo; this.passwords=passwords; this.jwt=jwt; this.clock=clock;
+                           PlatformTransactionManager manager, Clock clock, AlertEvaluator alerts) {
+        this.repo=repo; this.passwords=passwords; this.jwt=jwt; this.clock=clock; this.alerts=alerts;
         this.transactions=new TransactionTemplate(manager);
         // Evita caminho rápido perceptível quando o e-mail não existe.
         this.dummyHash=passwords.encode(OpaqueTokens.generate());
@@ -175,6 +177,8 @@ public class IdentityService {
                 policy==null?old.defaultExpirationPolicy():policy,alerts==null?old.stockAlertEnabled():alerts,old.active());
         if(!next.defaultExpirationPolicy().valid()) throw IdentityFailure.validation("Limites de validade devem ser não negativos e estritamente decrescentes.");
         repo.updateCompany(next);
+        // Fuso, limites padrão e chave de estoque mínimo alteram a evidência dos alertas.
+        this.alerts.reconcile(next.id(),null);
         audit(actor,"COMPANY_UPDATED","COMPANY",next.id(),requestId,now());
         return next;
     }

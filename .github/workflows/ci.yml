@@ -78,7 +78,7 @@ jobs:
             -e STOCKFLOW_BOOTSTRAP_OWNER_EMAIL -e STOCKFLOW_BOOTSTRAP_OWNER_PASSWORD api \
             --spring.main.web-application-type=none --stockflow.bootstrap.enabled=true
           python3 - <<'PYTHON'
-          import json, os, urllib.request, struct, zlib, uuid
+          import json, os, urllib.request, urllib.error, struct, zlib, uuid
           base = "http://localhost:18080/api/v1"
           body = json.dumps({
               "companyId": os.environ["STOCKFLOW_BOOTSTRAP_COMPANY_ID"],
@@ -141,6 +141,54 @@ jobs:
           with urllib.request.urlopen(urllib.request.Request(path,headers=auth),timeout=15) as response:
               positions = json.load(response)["items"]
           assert len(positions) == 1 and positions[0]["quantity"] == "3"
+
+          # Validade sem PDV: a observação produz alerta, nunca uma posição de saldo fictícia.
+          def post(path, data, status=201, key=None):
+              headers = {**auth,"Content-Type":"application/json"}
+              if key: headers["Idempotency-Key"] = key
+              req = urllib.request.Request(base+path,data=json.dumps(data).encode(),headers=headers)
+              with urllib.request.urlopen(req,timeout=15) as response:
+                  assert response.status == status
+                  return json.load(response)
+          from datetime import datetime, timedelta, timezone
+          expiry = post("/products",{"name":"Smoke validity","stockManaged":False,"trackingMode":"EXPIRY",
+              "initialVariant":{"sku":"SMOKE-VAL","baseUnit":"un","fractionalAllowed":False}})
+          expiry_variant=expiry["variants"][0]["id"]
+          # Ontem em UTC-3 também é vencido no fuso padrão da empresa.
+          yesterday=(datetime.now(timezone(timedelta(hours=-3))).date()-timedelta(days=1)).isoformat()
+          lot=post("/batches",{"variantId":expiry_variant,"lotCode":"SMOKE-LOTE","expiresOn":yesterday})
+          obs={"variantId":expiry_variant,"locationId":location_id,"batchId":lot["id"],"observedQuantity":"4"}
+          key=str(uuid.uuid4())
+          first=post("/inspections",obs,key=key)
+          assert post("/inspections",obs,key=key)==first
+          with urllib.request.urlopen(urllib.request.Request(base+"/alerts",headers=auth),timeout=15) as response:
+              alerts=json.load(response)["items"]
+          alert=next(a for a in alerts if a["batchId"]==lot["id"])
+          assert alert["severity"]=="EXPIRED" and alert["observedQuantity"]=="4" and alert["recordedQuantity"] is None
+          req=urllib.request.Request(base+"/alerts/"+alert["id"]+"/acknowledgement",method="POST",headers=auth)
+          with urllib.request.urlopen(req,timeout=15) as response:
+              acknowledged=json.load(response)
+          assert acknowledged["state"]=="ACKNOWLEDGED"
+          # Reinicia apenas a API; mantém banco, fotos e chave JWT persistentes.
+          import subprocess, time
+          subprocess.run(["docker","compose","restart","api"],check=True,timeout=60)
+          for attempt in range(60):
+              try:
+                  req=urllib.request.Request("http://localhost:18080/actuator/health")
+                  with urllib.request.urlopen(req,timeout=2) as response:
+                      if json.load(response)["status"]=="UP":
+                          break
+              except (OSError, urllib.error.URLError):
+                  pass
+              time.sleep(2)
+          else:
+              raise AssertionError("API não voltou a responder após reinício")
+          with urllib.request.urlopen(urllib.request.Request(base+"/alerts",headers=auth),timeout=15) as response:
+              restored=json.load(response)["items"]
+          assert acknowledged in restored
+          post("/inspections",{**obs,"observedQuantity":"0"},key=str(uuid.uuid4()))
+          with urllib.request.urlopen(urllib.request.Request(base+"/alerts",headers=auth),timeout=15) as response:
+              assert json.load(response)["totalElements"]==0
 
           PYTHON
           unset STOCKFLOW_BOOTSTRAP_OWNER_PASSWORD

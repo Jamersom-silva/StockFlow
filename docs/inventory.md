@@ -1,6 +1,6 @@
 # StockFlow — Gestão de estoque
 
-O saldo contábil é mantido pela API de movimentações. O catálogo não recebe quantidades. Para produtos com validade sem saldo gerenciado, cadastre os lotes; a conferência física e os alertas serão implementados na etapa V5.
+O saldo contábil é mantido pela API de movimentações. O catálogo não recebe quantidades. Para produtos com validade sem saldo gerenciado, cadastre os lotes; a conferência física e os alertas estão disponíveis na V5 (ver [guia](expiration.md)).
 
 ## Operações disponíveis
 
@@ -34,7 +34,7 @@ POST /api/v1/movements; Content-Type: application/json; Authorization: Bearer to
 }
 ```
 
-IDs acima são ilustrativos: selecione IDs reais na sua instalação. Quantidade é string decimal positiva em unidade base, sem notação científica ou arredondamento. Até 13 dígitos inteiros e seis decimais (NUMERIC(19,6)); variante indivisível não aceita fração. Mínimo de estoque permite zero, que desativa a política. O alerta de mínimo será persistido na próxima fase; nesta etapa apenas salvamos o limite.
+IDs acima são ilustrativos: selecione IDs reais na sua instalação. Quantidade é string decimal positiva em unidade base, sem notação científica ou arredondamento. Até 13 dígitos inteiros e seis decimais (NUMERIC(19,6)); variante indivisível não aceita fração. Mínimo de estoque permite zero, que desativa a política. O alerta de mínimo é reavaliado na V5, na mesma transação.
 
 | Tipo | Efeito | Campos adicionais |
 |---|---|---|
@@ -77,6 +77,6 @@ O servidor inverte os deltas do original; limita total acumulado por posição �
 
 ## Proteções de catálogo
 
-Arquivar produto, variante ou local com saldo positivo ou mínimo positivo é bloqueado; preserve pelo menos um local ativo. SKU, unidade e fração não podem mudar após movimento ou política de mínimo positiva; habilitação de saldo/rastreio não muda após histórico ou mínimo, e rastreio não muda depois de lote cadastrado. Antes de ajustes, validar vínculo de observações, alertas e conciliações quando forem implementados em V5.
+Arquivar produto, variante ou local com saldo positivo ou mínimo positivo é bloqueado; preserve pelo menos um local ativo. SKU, unidade e fração não podem mudar após movimento, conferência ou política de mínimo positiva; habilitação de saldo/rastreio não muda após histórico ou mínimo, e rastreio não muda depois de lote cadastrado. A V5 impede arquivamento com última evidência física positiva e mudança de habilitação de saldo/rastreio após conferência; ajuste é independente de conferência física.
 
 Referências: [PostgreSQL locks](https://www.postgresql.org/docs/16/explicit-locking.html), [PostgreSQL constraints](https://www.postgresql.org/docs/16/ddl-constraints.html).

@@ -56,7 +56,8 @@ public class JdbcInventoryRepository implements InventoryRepository {
     @Override public long activeLocations(UUID t) {return count("SELECT count(*) FROM locations WHERE tenant_id=? AND active",t);}
     @Override public boolean locationInUse(UUID t,UUID id) {
         return count("SELECT count(*) FROM stock_positions WHERE tenant_id=? AND location_id=? AND quantity>0",t,id)>0 ||
-               count("SELECT count(*) FROM minimum_stock_policies WHERE tenant_id=? AND location_id=? AND minimum_quantity>0",t,id)>0;
+               count("SELECT count(*) FROM minimum_stock_policies WHERE tenant_id=? AND location_id=? AND minimum_quantity>0",t,id)>0 ||
+               count("SELECT count(*) FROM latest_inspections WHERE tenant_id=? AND location_id=? AND observed_quantity>0",t,id)>0;
     }
 
     // Dados atuais da variante e de seu produto são lidos de forma conjunta.
