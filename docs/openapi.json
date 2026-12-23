@@ -3,7 +3,7 @@
   "info": {
     "title": "StockFlow REST API",
     "version": "0.3.0-draft",
-    "description": "Contrato de planejamento do StockFlow. A API ainda não foi implementada. Regras adicionais em api-contracts.md e security-design.md."
+    "description": "Contrato de referência StockFlow: 48 de 58 operações implementadas nas etapas de identidade, catálogo, estoque e validades; demais planejadas. Consulte api-contracts.md."
   },
   "servers": [
     {
@@ -1530,7 +1530,7 @@
       "post": {
         "operationId": "createInspection",
         "summary": "Registrar conferência",
-        "description": "OWNER/MANAGER/OPERATOR; lote obrigatório em modo rastreado; não altera saldo gerenciado.",
+        "description": "OWNER/MANAGER/OPERATOR; lote obrigatório em modo rastreado; NONE não admite lote. Não altera saldo gerenciado. Retry idêntico retorna 201 e resposta original.",
         "security": [
           {
             "bearerAuth": []
@@ -1560,7 +1560,7 @@
         },
         "responses": {
           "201": {
-            "description": "Criado",
+            "description": "Criado ou repetição idempotente da conferência original",
             "content": {
               "application/json": {
                 "schema": {
@@ -1601,6 +1601,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           }
         }
       }
@@ -1609,13 +1615,10 @@
       "get": {
         "operationId": "listAlerts",
         "summary": "Consultar alertas",
-        "description": "JWT ou alerts:read. Sem state, lista OPEN e ACKNOWLEDGED.",
+        "description": "JWT. Sem state, lista OPEN e ACKNOWLEDGED. LOW_STOCK é por variante/local; EXPIRATION por variante/local/lote. Ordenação por severidade e atualização.",
         "security": [
           {
             "bearerAuth": []
-          },
-          {
-            "apiKey": []
           }
         ],
         "parameters": [
@@ -1720,7 +1723,7 @@
       "post": {
         "operationId": "acknowledgeAlert",
         "summary": "Reconhecer alerta",
-        "description": "OWNER/MANAGER/OPERATOR. Idempotente; não resolve alerta ativo.",
+        "description": "OWNER/MANAGER/OPERATOR. Idempotente; não resolve alerta ativo. Alerta resolvido retorna 409.",
         "security": [
           {
             "bearerAuth": []
@@ -1771,6 +1774,9 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
           }
         }
       }
@@ -3618,6 +3624,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           }
         }
       }
@@ -5341,8 +5353,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^(0|[1-9][0-9]{0,12})(\\.[0-9]{1,6})?$",
-                "description": "Quantidade exata na unidade base, não negativa. Entrada/saída exige valor positivo."
+                "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,6})?$",
+                "description": "Saldo registrado. LOW_STOCK soma todas as posições do local; EXPIRATION refere-se ao lote."
               },
               {
                 "type": "null"

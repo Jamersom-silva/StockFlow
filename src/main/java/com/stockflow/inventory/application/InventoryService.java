@@ -1,6 +1,7 @@
 package com.stockflow.inventory.application;
 
 import com.stockflow.catalog.domain.CatalogData.TrackingMode;
+import com.stockflow.expiration.application.AlertEvaluator;
 import com.stockflow.identity.application.IdentityFailure;
 import com.stockflow.identity.application.IdentityService;
 import com.stockflow.identity.domain.IdentityPrincipal;
@@ -27,7 +28,8 @@ public class InventoryService {
     private final InventoryRepository repo;
     private final IdentityService identities;
     private final Clock clock;
-    public InventoryService(InventoryRepository repo,IdentityService identities,Clock clock) {this.repo=repo;this.identities=identities;this.clock=clock;}
+    private final AlertEvaluator alerts;
+    public InventoryService(InventoryRepository repo,IdentityService identities,Clock clock,AlertEvaluator alerts) {this.repo=repo;this.identities=identities;this.clock=clock;this.alerts=alerts;}
 
     private record Context(UUID tenant,UUID user,Role role,ZoneId zone) {}
     private Context authorize(IdentityPrincipal actor,boolean write,boolean manager) {
@@ -107,7 +109,7 @@ public class InventoryService {
         return repo.inventory(c.tenant(),variant,location,batch,p,s);
     }
 
-    // Estoque mínimo é configuração por variante/local; zero significa desabilitado. Alertas entram em V5.
+    // Estoque mínimo é configuração por variante/local; zero significa desabilitado. Mudança reavalia o alerta na mesma transação.
     public MinimumStock minimum(IdentityPrincipal actor,UUID variant,UUID loc) {
         var c=authorize(actor,false,false);managed(item(c.tenant(),variant));location(c.tenant(),loc);
         return new MinimumStock(Quantity.text(repo.minimum(c.tenant(),variant,loc)));
@@ -115,6 +117,7 @@ public class InventoryService {
     public MinimumStock putMinimum(IdentityPrincipal actor,UUID variant,UUID loc,String raw,String request) {
         var c=authorize(actor,true,true);var item=item(c.tenant(),variant);managed(item);active(item);active(location(c.tenant(),loc));
         var quantity=Quantity.parse(raw,item.fractionalAllowed(),false);repo.putMinimum(c.tenant(),variant,loc,quantity);
+        alerts.reconcile(c.tenant(),variant);
         audit(c,"MINIMUM_STOCK_UPDATED","VARIANT",variant,request);return new MinimumStock(Quantity.text(quantity));
     }
     public Movement movement(IdentityPrincipal actor,UUID id) {return movement(authorize(actor,false,false).tenant(),id);}
@@ -215,7 +218,8 @@ public class InventoryService {
                 default -> throw IdentityFailure.validation("Tipo inválido.");
             }
         }
-        return finish(c,"MOVEMENT",key,hash,input.type(),now,reason,lines,null,request);
+        var result=finish(c,"MOVEMENT",key,hash,input.type(),now,reason,lines,null,request);
+        alerts.reconcile(t,item.id());return result;
     }
 
     public Movement reverse(IdentityPrincipal actor,UUID originalId,UUID key,ReversalInput input,String request) {
@@ -251,6 +255,8 @@ public class InventoryService {
             if(delta.signum()>0 && position.batchId()!=null) nonExpired(batch(t,position.batchId()),today);
             lines.add(line(t,position,delta,allocation(position.batchId()),now));
         }
-        return finish(c,"REVERSAL",key,hash,MovementType.REVERSAL,now,reason,lines,originalId,request);
+        var result=finish(c,"REVERSAL",key,hash,MovementType.REVERSAL,now,reason,lines,originalId,request);
+        // Todas as linhas originais pertencem à mesma variante.
+        alerts.reconcile(t,repo.position(t,lines.getFirst().positionId()).orElseThrow().variantId());return result;
     }
 }

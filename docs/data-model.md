@@ -1,6 +1,6 @@
-# StockFlow — Modelo de domínio e persistência v0.3
+# StockFlow — Modelo de domínio e persistência v0.4
 
-Status: modelagem aprovada. V1 (fundação), V2 (identidade, associação, convites, sessões e auditoria), V3 (catálogo e metadados de imagens) e V4 (locais, lotes, posições, movimentos, idempotência manual e mínimo de estoque) implementadas; demais migrations planejadas. A versão efetiva de associação (`auth_version`) invalida JWTs após desativação/reativação; `rotated_at` permite detectar replay de refresh.
+Status: modelagem aprovada. V1 (fundação), V2 (identidade, associação, convites, sessões e auditoria), V3 (catálogo e metadados de imagens), V4 (locais, lotes, posições, movimentos, idempotência manual e mínimo de estoque) e V5 (políticas de validade, conferências e alertas) implementadas; demais migrations planejadas. A versão efetiva de associação (`auth_version`) invalida JWTs após desativação/reativação; `rotated_at` permite detectar replay de refresh.
 
 ## 1. Conceitos e fronteiras
 
@@ -76,16 +76,16 @@ Atributos de datas de criação/alteração e status serão incluídos conforme 
 | stock_positions | id, tenant_id, variant_id, location_id, batch_id opcional, quantity NUMERIC(19,6), version, updated_at; CHECK quantity >= 0; UNIQUE NULLS NOT DISTINCT(tenant_id, variant_id, location_id, batch_id) |
 | movements | id, tenant_id, type (IN, OUT, ADJUST, TRANSFER, DISCARD, RETURN (planejado V6), REVERSAL), reason, occurred_at (instante do registro), actor_type, actor_id, external_reference (planejado V6), reverses_movement_id opcional |
 | movement_lines | id, tenant_id, movement_id, position_id, delta NUMERIC(19,6) diferente de zero, quantity_before/after não negativas, allocation (EXPLICIT, FEFO_ASSUMED, NOT_APPLICABLE); after = before + delta |
-| inspections | id, tenant_id, variant_id, location_id, batch_id opcional, observed_quantity NUMERIC(19,6) >= 0, observed_at (servidor), observed_by_user_id, notes; registros imutáveis, correção por nova conferência |
-| alerts | id, tenant_id, type (EXPIRATION, LOW_STOCK), variant_id, location_id, batch_id opcional, severity, state (OPEN, ACKNOWLEDGED, RESOLVED), episode, opened_at, updated_at, acknowledged_at/by, resolved_at/by, evidence_source, evidence_at |
+| inspections | id, tenant_id, variant_id, location_id, batch_id opcional, observed_quantity NUMERIC(19,6) >= 0, observed_at (servidor), observed_by_user_id, stock_managed, notes, sequence_no; registros imutáveis, correção por nova conferência |
+| alerts | id, tenant_id, type (EXPIRATION, LOW_STOCK), variant_id, location_id, batch_id opcional, severity, state (OPEN, ACKNOWLEDGED, RESOLVED), episode, opened_at, updated_at, acknowledged_at/by, resolved_at, expires_on, recorded_quantity, observed_quantity, last_inspected_at, stale |
 | api_keys | id, tenant_id, label, scopes, active, created_by_user_id, last_used_at; identidade lógica de integração estável | 
 | api_key_credentials | id, tenant_id, api_key_id, public_id UNIQUE, secret_hash, expires_at, revoked_at; versões de credencial para rotação |
-| idempotency_records | tenant_id, principal_type, principal_id, operation, idempotency_key (PK composta), request_hash, response_status, movement_id (referência ao resultado nesta fase), created_at; evento externo adicional com UNIQUE(tenant_id, integration_id, external_event_id) quando aplicável, preservado junto com os movimentos; principal e referências verificados no caso de uso |
+| idempotency_records | tenant_id, principal_type, principal_id, operation, idempotency_key (PK composta), request_hash, response_status, movement_id ou inspection_id (FK ao resultado, exatamente um conforme operação), created_at; evento externo adicional com UNIQUE(tenant_id, integration_id, external_event_id) quando aplicável, preservado junto com os movimentos; principal e referências verificados no caso de uso |
 | audit_events | id, tenant_id, actor_type, actor_id, action, resource_type, resource_id, request_id, occurred_at, metadata JSONB sanitizado; append-only |
 
 - IDs UUID; coluna tenant_id NOT NULL nas tabelas de negócio; PK id e UNIQUE(tenant_id,id). Referências entre tabelas de tenant usam FK composta (tenant_id, id referenciado), inclusive variante/lote: FK (tenant_id, variant_id, batch_id) para combinação única do lote. Usuários globais acessam dados por membership, não por FK de usuário sozinho.
 - Recomenda-se PostgreSQL 16+ para UNIQUE NULLS NOT DISTINCT. NULL apenas em posições sem lote quando tracking_mode = NONE. Campos dependentes de configuração exigem validação transacional; CHECK simples não consulta outra tabela.
-- NUMERIC(19,6) e Java BigDecimal; rejeitar escala excessiva e fração quando unidade indivisível; nenhuma conversão silenciosa. DATE para vencimentos e TIMESTAMPTZ para instantes UTC. Índices nas FKs e (tenant_id, variant_id, location_id), (tenant_id, expires_on), (tenant_id, location_id, state), conferência (tenant_id, variant_id, location_id, batch_id, observed_at DESC), movimentos por tenant e instante. Índice único parcial com NULLS NOT DISTINCT para um alerta ativo por tenant/tipo/variante/local/lote; episódios encerrados permanecem no histórico.
+- NUMERIC(19,6) e Java BigDecimal; rejeitar escala excessiva e fração quando unidade indivisível; nenhuma conversão silenciosa. DATE para vencimentos e TIMESTAMPTZ para instantes UTC. Índices nas FKs e (tenant_id, variant_id, location_id), (tenant_id, expires_on), (tenant_id, location_id, state), conferência (tenant_id, variant_id, location_id, batch_id, sequence_no DESC), movimentos por tenant e instante. Índice único parcial com NULLS NOT DISTINCT para um alerta ativo por tenant/tipo/variante/local/lote; episódios encerrados permanecem no histórico.
 
 ## 4. Consistência de estoque
 
@@ -100,9 +100,9 @@ Atributos de datas de criação/alteração e status serão incluídos conforme 
 
 FEFO só no estoque gerenciado com validade, na saída elegível e sem lote indicado; ordenar por validade, criação, id. Excluir vencidos (expires_on < data local da empresa). Se API receber lote real, usar explicitamente. Sem dados de lote no PDV, alocação é presunção, não garantia física; divergências corrigidas por conferência e ajuste autorizado.
 
-No modo somente validade o funcionário registra produto/variante, local, lote, validade e quantidade observada. Última observação define evidência do saldo físico; observação antiga recebe marca STALE e jamais some por ausência de venda. No modo gerenciado, relatório mostra saldo registrado e observado separadamente: alerta permanece ativo se qualquer evidência positiva atual não reconciliada existir; saldo zero registrado não resolve sozinho uma observação positiva divergente. Uma conferência zero autorizada pode resolver no modo somente validade; no modo gerenciado exige conciliação com saldo zero ou resolução de divergência documentada. Alertas sem estoque nem observação não são criados apenas pelo cadastro do lote.
+No modo somente validade o funcionário registra produto/variante, local, lote, validade e quantidade observada. Última observação define evidência do saldo físico; observação antiga recebe marca STALE e jamais some por ausência de venda. No modo gerenciado, relatório mostra saldo registrado e observado separadamente: alerta permanece ativo se qualquer evidência positiva atual não reconciliada existir; saldo zero registrado não resolve sozinho uma observação positiva divergente. Uma conferência zero autorizada pode resolver no modo somente validade; no modo gerenciado exige conciliação com saldo zero e última observação zero/ausente. Alertas sem estoque nem observação não são criados apenas pelo cadastro do lote.
 
-O scheduler reavalia diariamente e ao início da aplicação; movimentações/conferências também disparam reavaliação imediata. Dias restantes = expires_on - data local (0 vence hoje; <0 vencido); níveis padrão 30/15/7/1, escalonamento de severidade reabre reconhecimento; reconhecimento não encerra. Não criar duplicatas em reexecução. Cliente consulta alertas persistidos e sinaliza som quando novos/escalonados; restrições de navegador documentadas. Política inicial de conferência desatualizada: 7 dias configuráveis, sem esconder alerta.
+O scheduler reavalia a cada 15 minutos por padrão e ao início da aplicação; movimentações/conferências também disparam reavaliação imediata. Dias restantes = expires_on - data local (0 vence hoje; <0 vencido); níveis padrão 30/15/7/1, escalonamento de severidade reabre reconhecimento; reconhecimento não encerra. Não criar duplicatas em reexecução. Cliente consulta alertas persistidos e sinaliza som quando novos/escalonados; restrições de navegador documentadas. Política inicial de conferência desatualizada: 7 dias civis configuráveis, sem esconder alerta.
 
 ## 5. Plano de migrations (a executar por etapa)
 
@@ -124,8 +124,8 @@ Nomes/ordens exatos serão definidos conforme implementação; migrations public
 - [x] Estoque: lote de outra variante é rejeitado.
 - [x] Tecido admite 2,500 m; produto por unidade não admite fração.
 - [x] Variante sem lote tem somente uma posição por local; duas vendas concorrentes não deixam saldo negativo.
-- [ ] Conferência sem PDV não inventa saldo gerenciado; divergência é apresentada e reconciliada.
-- [ ] Limites de validade no fuso da empresa e alerta reexecutado sem duplicação.
+- [x] Conferência sem PDV não inventa saldo gerenciado; divergência é apresentada e reconciliada.
+- [x] Limites de validade no fuso da empresa e alerta reexecutado sem duplicação.
 - [x] Transferência e reversão auditáveis, idempotência manual não duplica movimento.
 - [ ] PDF respeita tenant, origem da quantidade, data de emissão e última conferência.
 
