@@ -40,18 +40,42 @@ sequenceDiagram
 ## Persistência e consistência
 Banco compartilhado com tenant_id, chaves e referências compostas por tenant, consultas escopadas e testes negativos. RLS será avaliado como defesa adicional. Saldo e movimento na mesma transação; bloqueio de linhas ou atualização condicional, ordem estável para transferências. Idempotência com restrição única por tenant e integração. Scheduler usa atualização idempotente e recuperação após reinício.
 
-## Modelagem detalhada (proposta v0.3)
-- [Modelo de domínio e persistência](data-model.md): entidades, ERD, integridade e migrations planejadas.
-- [Contratos REST](api-contracts.md) e [OpenAPI inicial](openapi.json): 58 operações, schemas e erros. Contratos revisados por módulo antes de implementação.
+## Modelagem detalhada
+- [Modelo de domínio e persistência](data-model.md): entidades, ERD, integridade e migrations V1–V6.
+- [Contratos REST](api-contracts.md) e [OpenAPI inicial](openapi.json): 60 operações implementadas, schemas e erros. Contratos revisados por módulo.
 - [Segurança e ameaças](security-design.md): RBAC, identidade de integração, limites e cenários de teste.
 
 O produto pode ter estoque gerenciado desativado e validade habilitada. Nesse caso, conferências são evidência física, sem saldo fictício. No modo gerenciado, ambas as quantidades permanecem distintas.
 
 ## Operação
-Docker Compose com API e PostgreSQL, volumes de banco e imagens, configuração por ambiente. PDFBox proposto para PDF; relatórios grandes terão limites e estratégia assíncrona se necessário. CI existente; CD futuro publica imagem versionada no GHCR. Sem servidor central obrigatório.
+Docker Compose com API e PostgreSQL, volumes de banco e imagens, configuração por ambiente. PDFBox gera PDFs localmente; limites de exportação existem e estratégia assíncrona permanece futura. CI existente; CD futuro publica imagem versionada no GHCR. Sem servidor central obrigatório.
 
 ## Fundação técnica
 A modelagem foi incorporada no PR #1. Na etapa 04, o Compose sobe PostgreSQL 16 e Spring Boot 4.1.4; o acesso de execução é distinto do papel de migrations. A segurança inicial bloqueia todas as rotas de negócio até a etapa de identidade. [Guia da fundação](foundation.md).
 
 ## Pendências
-Completar implementação dos contratos por módulo, validar os resultados do pipeline, testes de carga, validação de RLS, procedimento de backup/restauração e política de retenção.
+Completar interface de referência e release, validar os resultados do pipeline, testes de carga, validação de RLS, procedimento de backup/restauração e política de retenção.
+
+## Integração PDV (V6)
+
+```mermaid
+sequenceDiagram
+  participant PDV as PDV (fila durável)
+  participant SEC as Spring Security / API Key
+  participant INT as SaleEventService
+  participant EST as InventoryService
+  participant DB as PostgreSQL
+  PDV->>SEC: Venda confirmada + X-API-Key + UUID retry
+  SEC->>INT: Identidade lógica e escopo explícito
+  INT->>DB: Trava tenant e revalida credencial
+  alt Evento novo
+    INT->>EST: Aplicar todos os itens
+    EST->>DB: Saldos, movimentos, auditoria, alertas
+    INT->>DB: Evento, relações e retry na mesma transação
+  else Replay equivalente
+    INT->>DB: Ler resultado persistido
+  end
+  INT-->>PDV: 201 + IDs dos movimentos
+```
+
+Em falha, a transação é revertida; o PDV mantém a fila e reconcilia pelo ID externo. Consulte [guia de integrações](integrations.md).

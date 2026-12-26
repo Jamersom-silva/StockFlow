@@ -61,6 +61,9 @@ public class JdbcInventoryRepository implements InventoryRepository {
     }
 
     // Dados atuais da variante e de seu produto são lidos de forma conjunta.
+    @Override public Optional<UUID> variantBySku(UUID t,String sku) {
+        return one("SELECT id FROM variants WHERE tenant_id=? AND lower(sku)=lower(?)",(r,n)->r.getObject(1,UUID.class),t,sku);
+    }
     @Override public Optional<Item> item(UUID t,UUID id) {
         return one("""
                 SELECT v.id,v.active AS variant_active,p.active AS product_active,p.stock_managed,p.tracking_mode,v.fractional_allowed
@@ -149,14 +152,27 @@ public class JdbcInventoryRepository implements InventoryRepository {
         return new Page<>(withLines(t,jdbc.query("SELECT * FROM movements"+where+" ORDER BY occurred_at DESC,id DESC LIMIT ? OFFSET ?",MOVEMENT,args.toArray())),p,s,total);
     }
     @Override public void insertMovement(UUID t,UUID actor,Movement m) {
-        jdbc.update("INSERT INTO movements(id,tenant_id,type,reason,occurred_at,actor_id,reverses_movement_id) VALUES (?,?,?,?,?,?,?)",
-                m.id(),t,m.type().name(),m.reason(),Timestamp.from(m.occurredAt()),actor,m.reversesMovementId());
+        insertMovement(t,actor,m,"USER");
+    }
+    @Override public void insertIntegrationMovement(UUID t,UUID actor,Movement m) {
+        insertMovement(t,actor,m,"INTEGRATION");
+    }
+    private void insertMovement(UUID t,UUID actor,Movement m,String actorType) {
+        jdbc.update("INSERT INTO movements(id,tenant_id,type,reason,occurred_at,actor_id,actor_type,reverses_movement_id) VALUES (?,?,?,?,?,?,?,?)",
+                m.id(),t,m.type().name(),m.reason(),Timestamp.from(m.occurredAt()),actor,actorType,m.reversesMovementId());
         int number=0;
         for(var line:m.lines()) jdbc.update("""
                 INSERT INTO movement_lines(tenant_id,movement_id,line_no,position_id,delta,quantity_before,quantity_after,allocation)
                 VALUES (?,?,?,?,?,?,?,?)
                 """,t,m.id(),++number,line.positionId(),new BigDecimal(line.delta()),new BigDecimal(line.quantityBefore()),
                 new BigDecimal(line.quantityAfter()),line.allocation().name());
+    }
+    @Override public boolean integrationOwnsSale(UUID t,UUID actor,UUID movementId) {
+        return count("""
+            SELECT count(*) FROM movements m JOIN external_event_movements em ON em.tenant_id=m.tenant_id AND em.movement_id=m.id
+            JOIN external_events e ON e.tenant_id=em.tenant_id AND e.integration_id=em.integration_id AND e.id=em.event_id
+            WHERE m.tenant_id=? AND m.actor_type='INTEGRATION' AND m.actor_id=? AND m.id=? AND m.type='OUT' AND e.event_type='SALE' AND e.integration_id=?
+            """,t,actor,movementId,actor)>0;
     }
     @Override public BigDecimal reversedQuantity(UUID t,UUID original,UUID position) {
         return jdbc.queryForObject("""
@@ -174,6 +190,13 @@ public class JdbcInventoryRepository implements InventoryRepository {
                 VALUES (?,'USER',?,?,?,?,201,?)
                 """,t,actor,operation,key,hash,movementId);
     }
+    @Override public Optional<Idempotency> integrationIdempotency(UUID t,UUID actor,UUID key) {
+        return one("SELECT request_hash,movement_id FROM integration_movement_requests WHERE tenant_id=? AND integration_id=? AND idempotency_key=?",
+                (r,n)->new Idempotency(r.getString("request_hash"),r.getObject("movement_id",UUID.class)),t,actor,key);
+    }
+    @Override public void saveIntegrationIdempotency(UUID t,UUID actor,UUID key,String hash,UUID movementId) {
+        jdbc.update("INSERT INTO integration_movement_requests(tenant_id,integration_id,idempotency_key,request_hash,movement_id) VALUES (?,?,?,?,?)",t,actor,key,hash,movementId);
+    }
     @Override public BigDecimal minimum(UUID t,UUID variant,UUID location) {
         return jdbc.queryForObject("SELECT coalesce((SELECT minimum_quantity FROM minimum_stock_policies WHERE tenant_id=? AND variant_id=? AND location_id=?),0)",
                 BigDecimal.class,t,variant,location);
@@ -185,7 +208,13 @@ public class JdbcInventoryRepository implements InventoryRepository {
                 """,t,v,l,value);
     }
     @Override public void audit(UUID t,UUID actor,String action,String resource,UUID id,String requestId) {
-        jdbc.update("INSERT INTO audit_events(id,tenant_id,actor_type,actor_id,action,resource_type,resource_id,request_id,occurred_at) VALUES (?,?,'USER',?,?,?,?,?,now())",
-                UUID.randomUUID(),t,actor,action,resource,id,requestId);
+        audit(t,actor,"USER",action,resource,id,requestId);
+    }
+    @Override public void auditIntegration(UUID t,UUID actor,String action,String resource,UUID id,String requestId) {
+        audit(t,actor,"INTEGRATION",action,resource,id,requestId);
+    }
+    private void audit(UUID t,UUID actor,String actorType,String action,String resource,UUID id,String requestId) {
+        jdbc.update("INSERT INTO audit_events(id,tenant_id,actor_type,actor_id,action,resource_type,resource_id,request_id,occurred_at) VALUES (?,?,?,?,?,?,?,?,now())",
+                UUID.randomUUID(),t,actorType,actor,action,resource,id,requestId);
     }
 }

@@ -1,6 +1,6 @@
 # StockFlow — Arquitetura de segurança e modelagem de ameaças
 
-Status: identidade implementada na etapa 05, catálogo na etapa 06 e estoque na etapa 07; demais módulos planejados. Não há certificação ou garantia de segurança; revisão antes da v1.0.
+Status: identidade, catálogo, estoque, validades, relatórios e integrações implementados (etapas 05–10). Não há certificação ou garantia de segurança; revisão antes da v1.0.
 
 ## 1. Limites de confiança
 
@@ -30,7 +30,7 @@ Os clientes não são confiáveis; tenant, papel, estado e identidade não podem
 
 ### Sistemas externos
 - API key opcional, emitida por OWNER com nome, escopos e expiração; segredo aleatório criptograficamente seguro com pelo menos 256 bits, formato prefixo público + segredo, exibido uma vez.
-- Persistir apenas digest (HMAC-SHA-256 com segredo da instalação para chaves de alta entropia), comparação constante, revogação/expiração consultadas a cada pedido. Rotação lógica mantém identidade de integração para deduplicação. Guardar versões de credenciais e invalidar versão revogada, sem remover histórico. JWT e API key simultâneos são rejeitados; chave não permite autenticar como usuário.
+- Persistir apenas digest (HMAC-SHA-256 com material derivado da chave RSA privada persistente, por domínio separado, para chaves de alta entropia), comparação constante, revogação/expiração consultadas a cada pedido. Rotação lógica mantém identidade de integração para deduplicação. Guardar versões de credenciais e invalidar versão revogada, sem remover histórico. JWT e API key simultâneos são rejeitados; chave não permite autenticar como usuário.
 - Chaves com escopo mínimo por operação, não administram usuários/empresas, não podem emitir outras chaves. Rate limits por chave e tenant, com 429 e Retry-After. Limitação inicial em processo (instância única); rever se implantação horizontal.
 
 ## 3. Matriz RBAC inicial
@@ -47,7 +47,7 @@ Os clientes não são confiáveis; tenant, papel, estado e identidade não podem
 | Gerar relatórios | Sim | Sim | Não | Sim |
 | Consultar auditoria | Sim | Sim | Não | Não |
 
-Escopos de integração distintos do RBAC: catalog:read (produtos, categorias e fotos), stock:read (locais, saldos e movimentos), stock:write (vendas/entradas), batch:read, alerts:read (sem operações de administração, descarte, ajuste ou reversão manual), sales:write (venda/cancelamento/devolução associados às próprias referências). Acesso em objeto continua obrigatório mesmo se usuário tiver papel/escopo correto. JWT necessário para ações administrativas.
+Escopos de integração distintos do RBAC: catalog:read (produtos, categorias e fotos), stock:read (locais, saldos e movimentos), stock:write (IN/OUT diretos, distintos dos eventos de venda), batch:read, alerts:read (sem operações de administração, descarte, ajuste ou reversão manual), sales:write (venda/cancelamento/devolução associados às próprias referências). Acesso em objeto continua obrigatório mesmo se usuário tiver papel/escopo correto. JWT necessário para ações administrativas.
 
 ## 4. Isolamento e prevenção de vazamento
 
@@ -59,7 +59,7 @@ Escopos de integração distintos do RBAC: catalog:read (produtos, categorias e 
 - PDF gerado apenas de dados consultados e imagens locais autorizadas; não buscar URLs arbitrárias. Limites implementados: 1.000 linhas, até 100 fotos distintas no PDF de validades, 24 MiB, 366 dias inclusivos, orçamento cooperativo de 30 s e consulta de 15 s, uma exportação por instância e quota por tenant/usuário (20/5 min). Captura sob trava compartilhada, renderização fora da transação, sem cache público nem URLs externas. Acima do limite orientar filtros menores (posteriormente job assíncrono). CSV neutraliza fórmulas de planilha em células livres.
 - Swagger disponível em desenvolvimento; produção desabilitado ou protegido por configuração. Actuator expõe somente health mínimo autorizado à rede de monitoramento, sem detalhes sensíveis. Produção sem stack trace em erro, sem logs de corpo/token, requestId para correlação.
 
-Controle V4: escritas de estoque, identidade e catálogo serializadas por linha da empresa; FKs compostas, posição única inclusive lote NULL, CHECK de saldo não negativo e ledger/idempotência append-only. Idempotência manual é por tenant/usuário/operação; replay idêntico não altera saldo. V5 estende a deduplicação às conferências imutáveis e persiste alertas com índice ativo único por tenant/tipo/variante/local/lote. Escritas de conferência e reconhecimento revalidam associação e papel sob o mesmo lock; scheduler usa transação por tenant. Chaves de integração e análise de contenção/throughput permanecem planejados.
+Controle V4: escritas de estoque, identidade e catálogo serializadas por linha da empresa; FKs compostas, posição única inclusive lote NULL, CHECK de saldo não negativo e ledger/idempotência append-only. Idempotência manual é por tenant/usuário/operação; replay idêntico não altera saldo. V5 estende a deduplicação às conferências imutáveis e persiste alertas com índice ativo único por tenant/tipo/variante/local/lote. Escritas de conferência e reconhecimento revalidam associação e papel sob o mesmo lock; scheduler usa transação por tenant. V6 aplica a mesma trava a emissões, rotações, revogações e eventos de integração; ledger discrimina USER e INTEGRATION com FKs condicionais e aliases de retry duráveis. Análise de contenção/throughput permanece planejada.
 
 ## 5. Registro de ameaças e testes
 
@@ -83,3 +83,5 @@ Operador controla TLS, usuários, chaves, credenciais do banco, volume, backups,
 Os controles serão rastreados nos testes unitários, integração PostgreSQL real e casos end-to-end. Revisão final de ameaças e vulnerabilidades antes da v1.0. Parâmetros numéricos são defaults propostos, a validar em implementação e benchmark; nenhuma auditoria de segurança foi executada.
 
 Referências: [OWASP API Security Top 10](https://owasp.org/API-Security/editions/2023/en/0x11-t10/), [OWASP File Upload](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html), [Spring Security JWT](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html), [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725).
+
+V6: os escopos efetivos e a identidade lógica da credencial são revalidados sob a trava de tenant; chave de API não autentica usuário. Quotas iniciais em memória e expiração de até 366 dias; veja [integrações](integrations.md). Troca da chave RSA da instalação invalida chaves de integração e exige rotação pelo OWNER. Não reivindicamos auditoria externa ou certificação.

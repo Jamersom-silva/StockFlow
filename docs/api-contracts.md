@@ -45,11 +45,13 @@ Todas as rotas de negócio assumem /api/v1.
 | GET /reports/expirations | PDF ou CSV filtrado por datas e local | Gestor ou VIEWER |
 | GET /reports/inventory, /reports/movements, /reports/losses, /reports/inspections | Relatórios de apoio | Gestor ou VIEWER |
 | GET/POST /api-keys | Consultar metadados / emitir segredo | OWNER |
-| DELETE /api-keys/{id} | Revogar credencial | OWNER |
+| GET/DELETE /api-keys/{id} | Consultar / revogar integração | OWNER |
+| POST /api-keys/{id}/rotation | Rotacionar credencial, preservando identidade | OWNER |
 | POST /integrations/sales | Evento de venda confirmado, cancelamento ou devolução | API key sales:write |
+| GET /integrations/sales | Reconciliação por externalEventId | API key sales:write própria ou OWNER com integrationId |
 | GET /audit-events | Auditoria paginada | OWNER ou MANAGER |
 
-Gestor = OWNER ou MANAGER. API keys apenas onde escopos explícitos do documento de segurança forem permitidos; não acessam toda rota de leitura indiscriminadamente. O OpenAPI inicial especifica 58 operações, incluindo cadastro de apoio, administração, políticas e consultas por identificador. Revisar detalhes e testes por módulo antes de implementar; a especificação é um contrato proposto.
+Gestor = OWNER ou MANAGER. API keys apenas onde escopos explícitos do documento de segurança forem permitidos; não acessam toda rota de leitura indiscriminadamente. O OpenAPI especifica 60 operações implementadas após V6, incluindo rotação e consulta de evento externo para reconciliação. Consulte [integrações](integrations.md) para escopos, limites, geração e armazenamento da chave.
 
 PATCH de catálogo distingue campo ausente (preserva) de null explícito em categoryId, description, barcode e contact (remove). Outros campos não aceitam null. POST/PATCH JSON do catálogo limitado a 64 KiB; foto multipart limitada a 5 MiB e 16 megapixels. Consulte [catálogo](catalog.md).
 
@@ -82,7 +84,7 @@ POST /inspections recebe variantId, locationId, batchId (obrigatório quando lot
 
 GET /alerts?state=OPEN&locationId=... lista alertas. Estado omitido retorna OPEN e ACKNOWLEDGED, exclui RESOLVED. Alertas incluem severity, expiresOn quando aplicável, observedQuantity, recordedQuantity (null quando não gerenciado), lastInspectedAt, stale, updatedAt. O futuro cliente alerta ao primeiro recebimento ou escalonamento usando id+severity+episode; polling proposto de 60 segundos quando aberto. Se offline, avisar conexão ausente; consultar ao retornar. SSE/Push são melhorias opcionais.
 
-Consulta/alteração de política por produto EXPIRY, conferências imutáveis, idempotência e reconhecimento estão disponíveis com JWT. O mínimo usa saldo registrado agregado por local. Veja [validades](expiration.md) para limites inclusivos, episódios, política de stale e scheduler. API key será habilitada apenas na etapa de integração.
+Consulta/alteração de política por produto EXPIRY, conferências imutáveis, idempotência e reconhecimento estão disponíveis com JWT. O mínimo usa saldo registrado agregado por local. Veja [validades](expiration.md) para limites inclusivos, episódios, política de stale e scheduler. API key alerts:read permite somente consulta de alertas, não conferências, políticas ou reconhecimento.
 
 ### PDF de validade
 

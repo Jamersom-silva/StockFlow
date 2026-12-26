@@ -33,7 +33,7 @@
             <version>3.0.8</version>
         </dependency>
 
-        <!-- Camada HTTP, validação de entradas e segurança. JWT nesta etapa; API keys no módulo de integrações. -->
+        <!-- Camada HTTP, validação de entradas e segurança. JWT para usuários e API keys para integrações. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>

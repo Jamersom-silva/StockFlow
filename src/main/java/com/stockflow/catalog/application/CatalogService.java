@@ -5,6 +5,9 @@ import com.stockflow.identity.application.IdentityFailure;
 import com.stockflow.identity.application.IdentityService;
 import com.stockflow.identity.domain.IdentityPrincipal;
 import com.stockflow.identity.domain.Role;
+import com.stockflow.integration.application.ApiKeyService;
+import com.stockflow.integration.domain.IntegrationData.Principal;
+import com.stockflow.shared.domain.RequestActor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -20,9 +23,10 @@ public class CatalogService {
     private final CatalogRepository repo;
     private final IdentityService identities;
     private final PhotoStorage photos;
+    private final ApiKeyService keys;
 
-    public CatalogService(CatalogRepository repo,IdentityService identities,PhotoStorage photos) {
-        this.repo=repo;this.identities=identities;this.photos=photos;
+    public CatalogService(CatalogRepository repo,IdentityService identities,PhotoStorage photos,ApiKeyService keys) {
+        this.repo=repo;this.identities=identities;this.photos=photos;this.keys=keys;
     }
 
     // A travagem coincide com a identidade; revalida papel/versão após aguardar o lock.
@@ -33,6 +37,11 @@ public class CatalogService {
         if(current.authVersion()!=actor.authVersion()) throw IdentityFailure.invalidCredential();
         if(write && current.role()!=Role.OWNER && current.role()!=Role.MANAGER) throw IdentityFailure.forbidden();
         return tenant;
+    }
+    private UUID authorizeRead(RequestActor actor) {
+        if(actor instanceof Principal integration){keys.require(integration,"catalog:read",false);return integration.companyId();}
+        if(actor instanceof IdentityPrincipal user)return authorize(user,false);
+        throw IdentityFailure.invalidCredential();
     }
     private static String required(String value,int max,String label) {
         if(value==null || value.isBlank() || value.length()>max) throw IdentityFailure.validation(label+" inválido.");
@@ -74,8 +83,8 @@ public class CatalogService {
     }
 
     // Categorias: nome único e arquivamento sem romper produtos ativos.
-    public Page<Category> categories(IdentityPrincipal actor,int p,int s) {
-        var t=authorize(actor,false);page(p,s);return repo.categories(t,p,s);
+    public Page<Category> categories(RequestActor actor,int p,int s) {
+        var t=authorizeRead(actor);page(p,s);return repo.categories(t,p,s);
     }
     public Category createCategory(IdentityPrincipal actor,String name,String request) {
         var t=authorize(actor,true);name=required(name,160,"Nome");
@@ -105,11 +114,11 @@ public class CatalogService {
     }
 
     // Produto e primeira variante são criados atomicamente; nenhum saldo é cadastrado nesta API.
-    public Page<Product> products(IdentityPrincipal actor,String q,String sku,String barcode,int p,int s) {
-        var t=authorize(actor,false);page(p,s);
+    public Page<Product> products(RequestActor actor,String q,String sku,String barcode,int p,int s) {
+        var t=authorizeRead(actor);page(p,s);
         return repo.products(t,optional(q,255,"Busca"),optional(sku,255,"SKU"),optional(barcode,255,"Código de barras"),p,s);
     }
-    public Product product(IdentityPrincipal actor,UUID id) { return product(authorize(actor,false),id); }
+    public Product product(RequestActor actor,UUID id) { return product(authorizeRead(actor),id); }
     private Variant newVariant(UUID t,UUID p,VariantInput in) {
         if(in==null) throw IdentityFailure.validation("Variante inicial obrigatória.");
         String sku=required(in.sku(),80,"SKU");
@@ -143,10 +152,10 @@ public class CatalogService {
         repo.updateProduct(t,p);audit(actor,"PRODUCT_UPDATED","PRODUCT",id,request);return p;
     }
 
-    public Page<Variant> variants(IdentityPrincipal actor,UUID product,int p,int s) {
-        var t=authorize(actor,false);page(p,s);product(t,product);return repo.variants(t,product,p,s);
+    public Page<Variant> variants(RequestActor actor,UUID product,int p,int s) {
+        var t=authorizeRead(actor);page(p,s);product(t,product);return repo.variants(t,product,p,s);
     }
-    public Variant variant(IdentityPrincipal actor,UUID id) { return variant(authorize(actor,false),id); }
+    public Variant variant(RequestActor actor,UUID id) { return variant(authorizeRead(actor),id); }
     public Variant createVariant(IdentityPrincipal actor,UUID id,VariantInput input,String request) {
         var t=authorize(actor,true);var p=product(t,id);requireActive(p);
         if(p.variants().size()>=MAX_VARIANTS) throw IdentityFailure.conflict("VARIANT_LIMIT","Limite de variantes por produto atingido.");
@@ -183,8 +192,8 @@ public class CatalogService {
         });
         repo.putImage(t,next);audit(actor,"PRODUCT_IMAGE_UPDATED","PRODUCT",id,request);
     }
-    public ImageContent image(IdentityPrincipal actor,UUID id) {
-        var t=authorize(actor,false);product(t,id);
+    public ImageContent image(RequestActor actor,UUID id) {
+        var t=authorizeRead(actor);product(t,id);
         // O lock compartilhado protege a leitura contra substituição/remoção concorrente da referência.
         return photos.read(t,repo.image(t,id).orElseThrow(IdentityFailure::notFound));
     }

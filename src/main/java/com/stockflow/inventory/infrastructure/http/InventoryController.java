@@ -1,6 +1,7 @@
 package com.stockflow.inventory.infrastructure.http;
 
 import com.stockflow.identity.domain.IdentityPrincipal;
+import com.stockflow.shared.domain.RequestActor;
 import com.stockflow.inventory.application.InventoryService;
 import com.stockflow.inventory.domain.InventoryData.*;
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,8 +30,8 @@ public class InventoryController {
     private static <T> ResponseEntity<T> created(String route,T body) {return ResponseEntity.created(URI.create("/api/v1"+route)).body(body);}
 
     @GetMapping("/locations")
-    @Operation(summary="Listar locais de armazenamento")
-    public Page<Location> locations(@AuthenticationPrincipal IdentityPrincipal actor,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
+    @Operation(security={@SecurityRequirement(name="bearerAuth"),@SecurityRequirement(name="apiKey")},summary="Listar locais de armazenamento")
+    public Page<Location> locations(@AuthenticationPrincipal RequestActor actor,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
         return service.locations(actor,page,size);
     }
     @PostMapping("/locations")
@@ -45,8 +46,8 @@ public class InventoryController {
     }
 
     @GetMapping("/batches")
-    @Operation(summary="Listar lotes por variante e validade")
-    public Page<Batch> batches(@AuthenticationPrincipal IdentityPrincipal actor,@RequestParam(required=false) UUID variantId,
+    @Operation(security={@SecurityRequirement(name="bearerAuth"),@SecurityRequirement(name="apiKey")},summary="Listar lotes por variante e validade")
+    public Page<Batch> batches(@AuthenticationPrincipal RequestActor actor,@RequestParam(required=false) UUID variantId,
             @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate expiresFrom,
             @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate expiresTo,
             @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
@@ -58,12 +59,12 @@ public class InventoryController {
         var result=service.createBatch(actor,InventoryRequests.batch(body),request(r));return created("/batches/"+result.id(),result);
     }
     @GetMapping("/batches/{id}")
-    @Operation(summary="Consultar lote")
-    public Batch batch(@AuthenticationPrincipal IdentityPrincipal actor,@PathVariable UUID id) {return service.batch(actor,id);}
+    @Operation(security={@SecurityRequirement(name="bearerAuth"),@SecurityRequirement(name="apiKey")},summary="Consultar lote")
+    public Batch batch(@AuthenticationPrincipal RequestActor actor,@PathVariable UUID id) {return service.batch(actor,id);}
 
     @GetMapping("/inventory")
-    @Operation(summary="Consultar posições de estoque e saldos exatos")
-    public Page<StockPosition> inventory(@AuthenticationPrincipal IdentityPrincipal actor,@RequestParam(required=false) UUID variantId,
+    @Operation(security={@SecurityRequirement(name="bearerAuth"),@SecurityRequirement(name="apiKey")},summary="Consultar posições de estoque e saldos exatos")
+    public Page<StockPosition> inventory(@AuthenticationPrincipal RequestActor actor,@RequestParam(required=false) UUID variantId,
             @RequestParam(required=false) UUID locationId,@RequestParam(required=false) UUID batchId,
             @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
         return service.inventory(actor,variantId,locationId,batchId,page,size);
@@ -82,19 +83,19 @@ public class InventoryController {
 
     // Não há PUT ou DELETE de histórico; a correção é sempre um novo movimento compensatório.
     @GetMapping("/movements")
-    @Operation(summary="Consultar histórico de movimentações")
-    public Page<Movement> movements(@AuthenticationPrincipal IdentityPrincipal actor,
+    @Operation(security={@SecurityRequirement(name="bearerAuth"),@SecurityRequirement(name="apiKey")},summary="Consultar histórico de movimentações")
+    public Page<Movement> movements(@AuthenticationPrincipal RequestActor actor,
             @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
         return service.movements(actor,from,to,page,size);
     }
     @GetMapping("/movements/{id}")
-    @Operation(summary="Consultar movimentação e linhas")
-    public Movement movement(@AuthenticationPrincipal IdentityPrincipal actor,@PathVariable UUID id) {return service.movement(actor,id);}
+    @Operation(security={@SecurityRequirement(name="bearerAuth"),@SecurityRequirement(name="apiKey")},summary="Consultar movimentação e linhas")
+    public Movement movement(@AuthenticationPrincipal RequestActor actor,@PathVariable UUID id) {return service.movement(actor,id);}
     @PostMapping("/movements")
-    @Operation(summary="Registrar movimentação atômica",requestBody=@io.swagger.v3.oas.annotations.parameters.RequestBody(content=@Content(schema=@Schema(implementation=InventoryRequests.ManualMovement.class))))
-    public ResponseEntity<Movement> movement(@AuthenticationPrincipal IdentityPrincipal actor,
+    @Operation(security={@SecurityRequirement(name="bearerAuth"),@SecurityRequirement(name="apiKey")},summary="Registrar movimentação atômica",requestBody=@io.swagger.v3.oas.annotations.parameters.RequestBody(content=@Content(schema=@Schema(implementation=InventoryRequests.ManualMovement.class))))
+    public ResponseEntity<Movement> movement(@AuthenticationPrincipal RequestActor actor,
             @RequestHeader(value="Idempotency-Key",required=false) String key,@RequestBody JsonNode body,HttpServletRequest r) {
         var result=service.createMovement(actor,InventoryRequests.uuid(key),InventoryRequests.movement(body),request(r));
         return created("/movements/"+result.id(),result);

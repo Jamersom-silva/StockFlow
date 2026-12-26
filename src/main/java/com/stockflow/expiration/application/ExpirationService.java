@@ -7,6 +7,9 @@ import com.stockflow.identity.application.IdentityService;
 import com.stockflow.identity.domain.IdentityData.ExpirationPolicy;
 import com.stockflow.identity.domain.IdentityPrincipal;
 import com.stockflow.identity.domain.Role;
+import com.stockflow.integration.application.ApiKeyService;
+import com.stockflow.integration.domain.IntegrationData.Principal;
+import com.stockflow.shared.domain.RequestActor;
 import com.stockflow.inventory.application.InventoryRepository;
 import com.stockflow.inventory.domain.InventoryData.*;
 import com.stockflow.inventory.domain.Quantity;
@@ -28,8 +31,9 @@ public class ExpirationService {
     private final IdentityService identities;
     private final AlertEvaluator evaluator;
     private final Clock clock;
-    public ExpirationService(ExpirationRepository repo,InventoryRepository inventory,IdentityService identities,AlertEvaluator evaluator,Clock clock) {
-        this.repo=repo;this.inventory=inventory;this.identities=identities;this.evaluator=evaluator;this.clock=clock;
+    private final ApiKeyService keys;
+    public ExpirationService(ExpirationRepository repo,InventoryRepository inventory,IdentityService identities,AlertEvaluator evaluator,Clock clock,ApiKeyService keys) {
+        this.repo=repo;this.inventory=inventory;this.identities=identities;this.evaluator=evaluator;this.clock=clock;this.keys=keys;
     }
     private UUID authorize(IdentityPrincipal actor,boolean write,boolean manager) {
         UUID tenant=actor.companyId();
@@ -106,8 +110,12 @@ public class ExpirationService {
         if(variant!=null)item(t,variant);if(location!=null)location(t,location);if(batch!=null)batch(t,batch);
         return repo.inspections(t,variant,location,batch,p,s);
     }
-    public Page<Alert> alerts(IdentityPrincipal actor,State state,UUID location,Severity severity,int p,int s) {
-        UUID t=authorize(actor,false,false);page(p,s);if(location!=null)location(t,location);
+    public Page<Alert> alerts(RequestActor actor,State state,UUID location,Severity severity,int p,int s) {
+        UUID t;
+        if(actor instanceof Principal integration){keys.require(integration,"alerts:read",false);t=integration.companyId();}
+        else if(actor instanceof IdentityPrincipal user)t=authorize(user,false,false);
+        else throw IdentityFailure.invalidCredential();
+        page(p,s);if(location!=null)location(t,location);
         return repo.alerts(t,state,location,severity,p,s);
     }
     public Alert acknowledge(IdentityPrincipal actor,UUID id,String request) {
