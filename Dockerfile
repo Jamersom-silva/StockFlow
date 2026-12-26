@@ -1,5 +1,5 @@
 # Etapa 1: compila o JAR com Java 21 e Maven 3.9.
-FROM maven:3.9.11-eclipse-temurin-21 AS build
+FROM maven:3.10.2-eclipse-temurin-27 AS build
 WORKDIR /build
 COPY pom.xml .
 RUN mvn --batch-mode --no-transfer-progress dependency:go-offline
