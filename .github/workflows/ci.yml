@@ -44,6 +44,21 @@ jobs:
       - name: Build and verify
         run: mvn --batch-mode --no-transfer-progress clean verify
 
+      # Node e Chromium são dependências de teste, não da instalação self-hosted.
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend-test/package-lock.json
+
+      - name: Validate UI and install browser
+        run: |
+          node --test frontend-test/ui.test.mjs
+          npm ci --prefix frontend-test
+          cd frontend-test
+          npx playwright install --with-deps chromium
+
       # O smoke test usa credenciais efêmeras apenas no runner, sem secrets de produção.
       - name: Validate installation with Docker Compose
         shell: bash
@@ -236,6 +251,7 @@ jobs:
               assert json.load(response)["totalElements"]==0
 
           PYTHON
+          node frontend-test/smoke.cjs
           unset STOCKFLOW_BOOTSTRAP_OWNER_PASSWORD
           # A limpeza é feita na próxima etapa, inclusive após falhas.
         env:

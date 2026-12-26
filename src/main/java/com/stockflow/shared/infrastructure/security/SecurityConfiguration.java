@@ -29,9 +29,11 @@ import java.util.UUID;
 public class SecurityConfiguration {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,JwtDecoder decoder,IdentityService identities,AuthRateLimiter limiter,ApiKeyService keys,
-            @Value("${stockflow.docs.enabled:false}") boolean docsEnabled) throws Exception {
+            @Value("${stockflow.docs.enabled:false}") boolean docsEnabled,
+            @Value("${stockflow.ui.enabled:true}") boolean uiEnabled,
+            @Value("${stockflow.ui.origin:}") String uiOrigin) throws Exception {
 
-        // Sem sessão, cookies de autenticação, formulário ou Basic. O fluxo de cookies da UI terá CSRF separado.
+        // API stateless: cookie de refresh restrito à UI e protegido por guarda CSRF própria.
         http.sessionManagement(session->session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
@@ -39,7 +41,7 @@ public class SecurityConfiguration {
                 .requestCache(AbstractHttpConfigurer::disable)
                 .csrf(AbstractHttpConfigurer::disable);
 
-        http.addFilterBefore(new RequestSecurityFilter(limiter,keys),BearerTokenAuthenticationFilter.class);
+        http.addFilterBefore(new RequestSecurityFilter(limiter,keys,uiEnabled,uiOrigin),BearerTokenAuthenticationFilter.class);
         var entryPoint=(org.springframework.security.web.AuthenticationEntryPoint)(req,res,e)->
                 SecurityProblems.write(req,res,401,"INVALID_CREDENTIALS","Credenciais inválidas ou expiradas.");
         http.exceptionHandling(errors->errors.authenticationEntryPoint(entryPoint)
@@ -63,6 +65,12 @@ public class SecurityConfiguration {
 
         http.authorizeHttpRequests(authorize->{
             authorize.requestMatchers(HttpMethod.GET,"/actuator/health").permitAll();
+            if(uiEnabled){
+                String[] assets=BrowserUiSecurity.ASSETS.toArray(String[]::new);
+                authorize.requestMatchers(HttpMethod.GET,assets).permitAll();
+                authorize.requestMatchers(HttpMethod.HEAD,assets).permitAll();
+                authorize.requestMatchers(HttpMethod.POST,BrowserUiSecurity.SESSION.toArray(String[]::new)).permitAll();
+            }
             if(docsEnabled) authorize.requestMatchers(HttpMethod.GET,"/v3/api-docs","/v3/api-docs/**","/swagger-ui.html","/swagger-ui/**").permitAll();
             authorize.requestMatchers(HttpMethod.POST,"/api/v1/auth/login","/api/v1/auth/refresh","/api/v1/auth/logout","/api/v1/auth/invitations/accept").permitAll();
             authorize.requestMatchers(HttpMethod.GET,"/api/v1/me","/api/v1/company").hasAnyRole("OWNER","MANAGER","OPERATOR","VIEWER");

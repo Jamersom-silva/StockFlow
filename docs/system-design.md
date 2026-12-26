@@ -79,3 +79,7 @@ sequenceDiagram
 ```
 
 Em falha, a transação é revertida; o PDV mantém a fila e reconcilia pelo ID externo. Consulte [guia de integrações](integrations.md).
+
+
+## Interface de referência
+Navegador (HTML/CSS/JS servido no mesmo Spring Boot) → adaptador /ui/session (cookie refresh) → IdentityService; navegador → /api/v1 com JWT Bearer em memória → módulos existentes → PostgreSQL. O som é emitido no navegador após consentimento, a partir de polling dos alertas persistidos. A UI pode ser desabilitada sem retirar a API de terceiros. Ver [guia da UI](ui.md).

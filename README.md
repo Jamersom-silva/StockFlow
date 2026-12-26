@@ -6,7 +6,7 @@ Open-source, self-hosted REST API for inventory, batch tracking and expiration m
 Evolução conceitual de um projeto acadêmico de controle de estoque para uma API reutilizável por diferentes segmentos comerciais. Cada organização instala e administra sua própria infraestrutura, sem dependência de um servidor do autor.
 
 ## Status
-Modelagem, fundação, identidade, catálogo, estoque, validades e relatórios aprovados (PRs #1–#7). O módulo de integrações acrescenta API Keys de escopos limitados, rotação, venda confirmada, devolução, cancelamento e reconciliação. Interface sonora e release de produção permanecem planejados.
+Modelagem, fundação, identidade, catálogo, estoque, validades, relatórios e integrações aprovados (PRs #1–#8). A interface de referência acrescenta fluxos operacionais responsivos e alertas sonoros; release de produção permanece planejado.
 
 ## Funcionalidades implementadas e planejadas
 - Catálogo com variantes, unidades e fotos opcionais (implementado).
@@ -14,7 +14,7 @@ Modelagem, fundação, identidade, catálogo, estoque, validades e relatórios a
 - Lotes, datas de validade, conferência física manual e alertas persistidos configuráveis (implementados).
 - Relatórios PDF/CSV de validade (PDF com foto), estoque, movimentações, perdas e conferências (implementados).
 - Integração opcional com PDV/ERP, API Keys, idempotência durável e compensações (contrato implementado; adaptação ao sistema externo é necessária).
-- Interface de referência futura com alertas sonoros.
+- Interface de referência responsiva em português, fotos, conferências e alertas sonoros opcionais (implementado; exige aba ativa ou aberta).
 
 ## Stack
 Java 21, Spring Boot 4.1.4, Spring Security, PostgreSQL 16, Flyway, Apache PDFBox 3.0.8, Maven 3.9, springdoc-openapi 3.2.1, Docker Compose, JUnit e Testcontainers.
@@ -42,6 +42,8 @@ A API atende apenas em localhost por padrão. PostgreSQL não é publicado na re
 
 Para desenvolver Java localmente, utilize JDK 21 e Maven 3.9.x; `mvn test` roda os testes isolados e `mvn verify` também exige Docker para Testcontainers. Veja [guia da fundação](docs/foundation.md).
 
+Abra também `http://localhost:8080/ui/` (ou a porta configurada) após provisionar a empresa. Leia o [guia da interface](docs/ui.md) para configuração de HTTPS, acesso móvel e limites dos alertas sonoros. A REST API pode ser instalada sem a interface.
+
 ## Documentação
 - [Requisitos](docs/requirements.md)
 - [Regras de negócio](docs/business-rules.md)
@@ -56,11 +58,12 @@ Para desenvolver Java localmente, utilize JDK 21 e Maven 3.9.x; `mvn test` roda 
 - [Validades, conferências e alertas](docs/expiration.md)
 - [Relatórios PDF e CSV](docs/reports.md)
 - [API Keys e integração com PDV/ERP](docs/integrations.md)
+- [Interface de referência](docs/ui.md)
 - [Roadmap](docs/roadmap.md)
 - [Decisões arquiteturais](docs/adr/0001-architecture.md)
 
 ## CI/CD
-O workflow executa `mvn clean verify`, valida o contrato OpenAPI e testa a instalação Docker Compose. A publicação de imagens versionadas no GHCR continua planejada. Consulte [Actions](https://github.com/Jamersom-silva/StockFlow/actions) para resultados de cada execução.
+O workflow executa `mvn clean verify`, valida o contrato OpenAPI, testa os módulos JavaScript e a instalação Docker Compose com Playwright. A publicação de imagens versionadas no GHCR continua planejada. Consulte [Actions](https://github.com/Jamersom-silva/StockFlow/actions) para resultados de cada execução.
 
 ## Contribuições
 Discussões e propostas podem ser registradas em issues. Alterações devem incluir testes quando aplicáveis e documentação atualizada.

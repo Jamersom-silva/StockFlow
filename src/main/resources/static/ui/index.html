@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>StockFlow | Gestão de estoque</title>
+  <link rel="stylesheet" href="/ui/styles.css">
+  <script type="module" src="/ui/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Ir para o conteúdo</a>
+  <div id="boot" class="boot"><span class="brand-mark" aria-hidden="true">S</span><span>Carregando StockFlow…</span></div>
+  <main id="auth" class="auth-page" hidden>
+    <section class="auth-brand" aria-label="StockFlow">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">S</span><span>StockFlow</span></div>
+      <div class="auth-copy"><h1>Estoque em dia.<br>Menos desperdício.</h1><p>Controle produtos, lotes e validades em uma única operação, na sua própria instalação.</p></div>
+      <p class="auth-foot">Gestão independente · Acesso por empresa</p>
+    </section>
+    <section class="auth-main">
+      <div class="auth-card">
+        <div class="mobile-brand brand"><span class="brand-mark" aria-hidden="true">S</span><span>StockFlow</span></div>
+        <h2 id="auth-heading">Entrar</h2>
+        <p id="auth-intro" class="muted">Acesse a empresa com suas credenciais.</p>
+        <form id="login-form" class="form-stack">
+          <label for="company-id">Código da empresa</label>
+          <input id="company-id" name="companyId" required autocomplete="off" spellcheck="false" placeholder="UUID fornecido pelo administrador" maxlength="36" pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}">
+          <label for="email">E-mail</label>
+          <input id="email" name="email" type="email" autocomplete="username" required maxlength="254" placeholder="voce@empresa.com">
+          <label for="password">Senha</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="1024" placeholder="Sua senha">
+          <button class="btn primary full" type="submit">Entrar</button>
+        </form>
+        <form id="invite-form" class="form-stack" hidden>
+          <label for="invite-token">Código do convite</label><input id="invite-token" name="inviteToken" required autocomplete="off" maxlength="128">
+          <label for="invite-password">Senha</label><input id="invite-password" name="password" type="password" autocomplete="new-password" required maxlength="1024">
+          <button class="btn primary full" type="submit">Aceitar convite</button>
+        </form>
+        <p id="auth-message" class="message" role="status" aria-live="polite"></p>
+        <button id="invite-toggle" class="text-btn" type="button">Recebi um convite</button>
+        <button id="logout-retry" class="btn secondary full" type="button" hidden>Tentar encerrar sessão novamente</button>
+        <div class="auth-help"><strong>Primeiro acesso?</strong> O administrador da instalação deve provisionar a empresa e convidar os usuários.</div>
+      </div>
+    </section>
+  </main>
+  <div id="workspace" class="workspace" hidden>
+    <aside class="sidebar" aria-label="Menu principal">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">S</span><span>StockFlow</span></div>
+      <div class="company-box"><span class="company-label">EMPRESA</span><strong id="company-name"></strong><span id="role-name" class="company-role"></span></div>
+      <nav id="navigation" class="navigation" aria-label="Seções do sistema"></nav>
+      <div class="sidebar-bottom"><span id="user-email"></span><button id="logout" class="btn ghost" type="button">Sair da conta</button></div>
+    </aside>
+    <div class="workspace-main">
+      <header class="topbar">
+        <div><span class="overline">GESTÃO DE ESTOQUE</span><h1 id="page-title">Visão geral</h1></div>
+        <div class="top-actions">
+          <span id="connection" class="connection" role="status"><span class="dot"></span><span>Verificando alertas</span></span>
+          <button id="sound-toggle" type="button" class="btn secondary sound-btn" aria-pressed="false">Ativar som</button>
+          <button id="mobile-logout" type="button" class="btn ghost mobile-logout">Sair</button>
+        </div>
+      </header>
+      <div id="sound-status" class="sr-only" role="status" aria-live="polite"></div>
+      <main id="main" class="content" tabindex="-1"></main>
+    </div>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <noscript>O StockFlow precisa de JavaScript para operar a interface. A API REST permanece disponível separadamente.</noscript>
+</body>
+</html>

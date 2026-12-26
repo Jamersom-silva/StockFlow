@@ -11,3 +11,5 @@ secrets
 **/*.pk8
 **/*.pem
 **/*.key
+
+frontend-test/node_modules/
