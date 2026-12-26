@@ -8,7 +8,7 @@ COPY src ./src
 RUN mvn --batch-mode --no-transfer-progress -DskipTests package
 
 # Etapa 2: imagem de execução menor; não inclui Maven nem código-fonte.
-FROM eclipse-temurin:21-jre-jammy
+FROM eclipse-temurin:25-jre-jammy
 # Metadados OCI ligam a imagem ao código e à versão verificada pelo CI.
 ARG STOCKFLOW_VERSION=1.0.0
 ARG STOCKFLOW_REVISION=local
