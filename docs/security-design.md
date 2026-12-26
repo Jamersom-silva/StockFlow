@@ -89,3 +89,7 @@ V6: os escopos efetivos e a identidade lógica da credencial são revalidados so
 
 ## Adaptador de sessão da interface (fase 10)
 O frontend same-origin usa JWT apenas em memória e refresh rotativo em cookie HttpOnly/Secure/SameSite=Strict com Path=/ui/session. Os endpoints REST continuam sem autenticação por cookie. A sessão exige cabeçalho não simples, origem compatível, limites de autenticação existentes e ausência de credenciais ambíguas. CSP, no-store, HTTPS no proxy e DOM sem HTML dinâmico são requisitos. Ver [guia da UI](ui.md).
+
+
+## Fechamento da v1
+Revisão adicional: resolução de caminhos decodificados para as guardas HTTP, hash de senha com dois slots concorrentes, limites de conexões, logs de status e duração sem credenciais, Compose sem capabilities adicionais e backup/restore coordenado. A política de backup e os limites operacionais estão em [operations.md](operations.md). Não se trata de pentest externo ou certificação.

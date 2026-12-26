@@ -9,6 +9,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
+import org.springframework.web.servlet.HandlerMapping;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -21,6 +25,7 @@ import java.util.UUID;
  * corpos JSON/tentativas de autenticação antes do controller.
  */
 final class RequestSecurityFilter extends OncePerRequestFilter {
+    private static final Logger LOG=LoggerFactory.getLogger(RequestSecurityFilter.class);
     static final String REQUEST_ID="stockflow.requestId";
     private static final int MAX_BODY=16*1024;
     private static final int CATALOG_BODY=64*1024;
@@ -36,12 +41,14 @@ final class RequestSecurityFilter extends OncePerRequestFilter {
 
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain)
             throws ServletException,IOException {
+        long started=System.nanoTime();
         String id=UUID.randomUUID().toString();
         request.setAttribute(REQUEST_ID,id);
         response.setHeader("X-Request-Id",id);
 
         // Não confiar no X-Forwarded-For arbitrário: limite baseado no peer observado.
-        String path=request.getRequestURI().substring(request.getContextPath().length());
+        // Usa o mesmo caminho decodificado do MVC: %69 não contorna guardas por rota.
+        String path=UrlPathHelper.defaultInstance.getPathWithinApplication(request);
         try {
             boolean uiSession=uiEnabled&&BrowserUiSecurity.SESSION.contains(path);
             if(uiEnabled&&(BrowserUiSecurity.ASSETS.contains(path)||uiSession))BrowserUiSecurity.headers(response);
@@ -83,6 +90,14 @@ final class RequestSecurityFilter extends OncePerRequestFilter {
             chain.doFilter(request,response);
         } catch(IdentityFailure e) {
             SecurityProblems.write(request,response,e.status(),e.code(),e.getMessage());
+        } finally {
+            // Sinais operacionais sem query string, cabeçalhos de autenticação ou dados pessoais.
+            long milliseconds=(System.nanoTime()-started)/1_000_000;
+            if(response.getStatus()>=500 || response.getStatus()==429 || milliseconds>=1000) {
+                Object pattern=request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+                LOG.info("requestId={} route={} status={} durationMs={}",id,
+                        pattern==null?"unmatched":pattern,response.getStatus(),milliseconds);
+            }
         }
     }
 

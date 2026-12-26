@@ -13,3 +13,7 @@ secrets
 **/*.key
 
 frontend-test/node_modules/
+backups/
+**/*.dump
+**/*.tar
+**/__pycache__/

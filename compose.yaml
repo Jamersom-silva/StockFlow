@@ -20,8 +20,13 @@ services:
     restart: unless-stopped
 
   api:
+    # Tag local por padrão; o instalador pode selecionar a imagem publicada.
+    image: ${STOCKFLOW_IMAGE:-stockflow:local}
     build:
       context: .
+      args:
+        STOCKFLOW_VERSION: ${STOCKFLOW_VERSION:-1.0.0}
+        STOCKFLOW_REVISION: ${STOCKFLOW_REVISION:-local}
     environment:
       STOCKFLOW_DB_URL: jdbc:postgresql://db:5432/stockflow
       STOCKFLOW_DB_USER: stockflow_app
@@ -47,6 +52,12 @@ services:
       - "127.0.0.1:${STOCKFLOW_PORT:-8080}:8080"
     mem_limit: 512m
     init: true
+    # Dá tempo à API de terminar a transação antes de um backup coordenado.
+    stop_grace_period: 45s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     restart: unless-stopped
 
 # Um volume nomeado preserva o banco após a recriação dos containers.

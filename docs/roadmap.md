@@ -1,6 +1,6 @@
 # StockFlow — Checklist mestre
 
-Atualizado em 2026-12-26. Ponto de retomada: fase 10 (etapa 11 do chat), interface de referência. Integrações incorporadas à main no PR #8.
+Atualizado em 2026-12-26. Ponto de retomada: fase 11 (etapa 12 do chat), qualidade e release. Interface incorporada à main no PR #9.
 
 ## Fases
 - [x] 0. Repositório, licença MIT e workflow CI inicial (validado na fase 3).
@@ -13,7 +13,7 @@ Atualizado em 2026-12-26. Ponto de retomada: fase 10 (etapa 11 do chat), interfa
 - [x] 7. Validades: lotes opcionais, conferência física, FEFO, descarte, scheduler, alertas e testes de datas.
 - [x] 8. Relatórios: PDF de validade com fotos, urgência e última conferência; estoque, movimentos, perdas e conferências; CSV.
 - [x] 9. Integrações: API keys, escopos, revogação, idempotência, cancelamentos, devoluções e reconciliação.
-- [ ] 10. Interface de referência: conferência móvel, fotos, alertas sonoros e acessibilidade.
+- [x] 10. Interface de referência: conferência móvel, fotos, alertas sonoros e acessibilidade.
 - [ ] 11. Qualidade e release: testes ponta a ponta, revisão de segurança, desempenho, backup/restauração, documentação de instalação, publicação Docker no GHCR, tag e release v1.0.
 
 ## Checkpoint da fase 2 (etapa 03 do chat)
@@ -83,8 +83,17 @@ Atualizado em 2026-12-26. Ponto de retomada: fase 10 (etapa 11 do chat), interfa
 - [x] Sessão de navegador com cookie refresh HttpOnly, JWT em memória, proteção de origem e CSP.
 - [x] Alertas sonoros explícitos, deduplicação por episódio/severidade e indicação de falha de polling.
 - [x] Testes Java/JavaScript e smoke Playwright versionados, guia de instalação e limites documentados.
-- [ ] CI, revisão e merge do PR da interface.
+- [x] [PR #9](https://github.com/Jamersom-silva/StockFlow/pull/9) incorporado; [CI da UI](https://github.com/Jamersom-silva/StockFlow/actions/runs/51952303046) aprovado.
 - [ ] Antes da v1.0: revisão de acessibilidade, segurança em proxy HTTPS real, testes de carga e release.
+
+## Checkpoint da fase 11 (etapa 12 do chat)
+- [x] Hardening: normalização de caminhos das guardas, concorrência de hash Argon2 limitada, limites do servidor e telemetria sem credenciais.
+- [x] Backup coordenado de PostgreSQL, chave e fotos, manifesto, proteção contra restauração em destino ocupado e testes de corrupção/restore.
+- [x] Benchmark pequeno documentado, testes de idempotência e isolamento; SBOM CycloneDX e Dependabot.
+- [x] Versões 1.0.0 alinhadas, changelog, instruções de operação e release; workflow com publicação condicionada à tag e CI.
+- [ ] Revisão e merge do PR final, CI da main.
+- [ ] Tag v1.0.0, validação de publicação GHCR, visibilidade pública e GitHub Release.
+- [ ] Evolução pós-v1: teste de carga representativo, pentest independente, CVE scan contínuo, retenção específica por instalação, rotação transparente, alta disponibilidade, quotas distribuídas e avaliação de RLS.
 
 ## Critério de conclusão
 Cada fase requer implementação aplicável, testes aprovados, documentação atualizada e evidência de commit/PR. A fase 0 representa somente configuração inicial do CI; sua validação real ocorre na fase 3. CD entrega imagens, não hospeda SaaS. ADRs propostos devem ser revisados antes da implementação correspondente.
