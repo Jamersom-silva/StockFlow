@@ -65,6 +65,11 @@ stockflow:
   security:
     key-file: ${STOCKFLOW_JWT_KEY_FILE:secrets/jwt/private.pk8}
     initialize-key: ${STOCKFLOW_JWT_INITIALIZE:false}
+  # Interface opcional; a API REST permanece disponível sem ela.
+  ui:
+    enabled: ${STOCKFLOW_UI_ENABLED:true}
+    origin: "${STOCKFLOW_UI_ORIGIN:}"
+    secure-cookie: ${STOCKFLOW_UI_SECURE_COOKIE:true}
   catalog:
     image-directory: ${STOCKFLOW_IMAGE_DIRECTORY:secrets/images}
   bootstrap:

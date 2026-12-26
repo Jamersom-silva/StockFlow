@@ -28,7 +28,11 @@ final class RequestSecurityFilter extends OncePerRequestFilter {
             "/api/v1/auth/logout","/api/v1/auth/invitations/accept");
     private final AuthRateLimiter limiter;
     private final ApiKeyService keys;
-    RequestSecurityFilter(AuthRateLimiter limiter,ApiKeyService keys) { this.limiter=limiter;this.keys=keys; }
+    private final boolean uiEnabled;
+    private final String uiOrigin;
+    RequestSecurityFilter(AuthRateLimiter limiter,ApiKeyService keys,boolean uiEnabled,String uiOrigin) {
+        this.limiter=limiter;this.keys=keys;this.uiEnabled=uiEnabled;this.uiOrigin=uiOrigin;
+    }
 
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain)
             throws ServletException,IOException {
@@ -39,6 +43,9 @@ final class RequestSecurityFilter extends OncePerRequestFilter {
         // Não confiar no X-Forwarded-For arbitrário: limite baseado no peer observado.
         String path=request.getRequestURI().substring(request.getContextPath().length());
         try {
+            boolean uiSession=uiEnabled&&BrowserUiSecurity.SESSION.contains(path);
+            if(uiEnabled&&(BrowserUiSecurity.ASSETS.contains(path)||uiSession))BrowserUiSecurity.headers(response);
+            if(uiSession)BrowserUiSecurity.guard(request,uiOrigin);
             // Rejeitar ambiguidade de autenticação, inclusive múltiplos cabeçalhos.
             var headers=Collections.list(request.getHeaders("X-API-Key"));
             if(!headers.isEmpty()) {
@@ -49,7 +56,7 @@ final class RequestSecurityFilter extends OncePerRequestFilter {
                         principal.scopes().stream().map(s->new SimpleGrantedAuthority("SCOPE_"+s)).toList()));
                 SecurityContextHolder.setContext(context);
             }
-            if("POST".equals(request.getMethod()) && PUBLIC_AUTH.contains(path)) {
+            if("POST".equals(request.getMethod()) && (PUBLIC_AUTH.contains(path)||uiSession)) {
                 limiter.check("ip:"+request.getRemoteAddr(),60);
             }
             boolean catalog=path.matches("/api/v1/(products|variants|categories|suppliers)(/.*)?");
@@ -59,7 +66,7 @@ final class RequestSecurityFilter extends OncePerRequestFilter {
             boolean integration=path.equals("/api/v1/integrations/sales") || path.matches("/api/v1/api-keys(/.*)?");
             int bodyLimit=(catalog || inventory || integration) && !expiration?CATALOG_BODY:MAX_BODY;
             if(("POST".equals(request.getMethod()) || "PATCH".equals(request.getMethod()) || (inventory || expiration) && "PUT".equals(request.getMethod())) &&
-                    (inventory || catalog || expiration || integration || PUBLIC_AUTH.contains(path) || path.equals("/api/v1/company") || path.startsWith("/api/v1/memberships"))) {
+                    (inventory || catalog || expiration || integration || uiSession || PUBLIC_AUTH.contains(path) || path.equals("/api/v1/company") || path.startsWith("/api/v1/memberships"))) {
                 if(request.getContentLengthLong()>bodyLimit) {
                     SecurityProblems.write(request,response,413,"PAYLOAD_TOO_LARGE","Corpo da requisição excede o limite.");
                     return;

@@ -58,3 +58,7 @@ O futuro cliente autenticado consulta alertas de forma periódica (polling suger
 
 ## Pontos de validação
 Testes cobrem ausência de saldo inventado, rejeição de fração/tenant indevido, retry, permissão do VIEWER, reconhecimento, escalonamento, dia do vencimento, observação antiga, divergência, novo episódio e mínimo de estoque. A restauração coordenada e o benchmark permanecem no roadmap.
+
+
+## Interface da equipe
+A [interface de referência](ui.md) permite registrar conferências no celular e reconhecer alertas. O som é opcional e ocorre durante a consulta periódica enquanto a aba estiver aberta; não há notificação de fundo garantida. O backend permanece a fonte de verdade.

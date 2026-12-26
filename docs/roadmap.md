@@ -1,6 +1,6 @@
 # StockFlow — Checklist mestre
 
-Atualizado em 2026-12-26. Ponto de retomada: fase 9 (etapa 10 do chat), integrações. Relatórios aprovados e incorporados à main no PR #7.
+Atualizado em 2026-12-26. Ponto de retomada: fase 10 (etapa 11 do chat), interface de referência. Integrações incorporadas à main no PR #8.
 
 ## Fases
 - [x] 0. Repositório, licença MIT e workflow CI inicial (validado na fase 3).
@@ -12,7 +12,7 @@ Atualizado em 2026-12-26. Ponto de retomada: fase 9 (etapa 10 do chat), integra�
 - [x] 6. Estoque: locais, saldos, entradas, saídas, ajustes, transferências, concorrência e estoque mínimo.
 - [x] 7. Validades: lotes opcionais, conferência física, FEFO, descarte, scheduler, alertas e testes de datas.
 - [x] 8. Relatórios: PDF de validade com fotos, urgência e última conferência; estoque, movimentos, perdas e conferências; CSV.
-- [ ] 9. Integrações: API keys, escopos, revogação, idempotência, cancelamentos, devoluções e reconciliação.
+- [x] 9. Integrações: API keys, escopos, revogação, idempotência, cancelamentos, devoluções e reconciliação.
 - [ ] 10. Interface de referência: conferência móvel, fotos, alertas sonoros e acessibilidade.
 - [ ] 11. Qualidade e release: testes ponta a ponta, revisão de segurança, desempenho, backup/restauração, documentação de instalação, publicação Docker no GHCR, tag e release v1.0.
 
@@ -75,8 +75,16 @@ Atualizado em 2026-12-26. Ponto de retomada: fase 9 (etapa 10 do chat), integra�
 - [x] OWNER emite/lista/revoga/rotaciona; escopos limitados em leituras e IN/OUT; JWT + API key rejeitados.
 - [x] Venda atômica multi-item, FEFO, deduplicação dupla, compensações cumulativas e consulta para reconciliação.
 - [x] Testes HTTP, PostgreSQL e smoke Compose ampliados; guia de integração e OpenAPI atualizados.
-- [ ] CI, revisão e merge do PR antes da interface de referência.
+- [x] [PR #8](https://github.com/Jamersom-silva/StockFlow/pull/8) incorporado à main.
 - [ ] Antes da v1.0: benchmark de PDV/FEFO, quotas compartilhadas conforme instalação, backup/rotação e observabilidade.
+
+## Checkpoint da fase 10 (etapa 11 do chat)
+- [x] Interface responsiva self-hosted para catálogo, fotos, estoque, conferências, alertas e relatórios.
+- [x] Sessão de navegador com cookie refresh HttpOnly, JWT em memória, proteção de origem e CSP.
+- [x] Alertas sonoros explícitos, deduplicação por episódio/severidade e indicação de falha de polling.
+- [x] Testes Java/JavaScript e smoke Playwright versionados, guia de instalação e limites documentados.
+- [ ] CI, revisão e merge do PR da interface.
+- [ ] Antes da v1.0: revisão de acessibilidade, segurança em proxy HTTPS real, testes de carga e release.
 
 ## Critério de conclusão
 Cada fase requer implementação aplicável, testes aprovados, documentação atualizada e evidência de commit/PR. A fase 0 representa somente configuração inicial do CI; sua validação real ocorre na fase 3. CD entrega imagens, não hospeda SaaS. ADRs propostos devem ser revisados antes da implementação correspondente.

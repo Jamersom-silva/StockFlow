@@ -42,3 +42,6 @@ secrets/
 *.p12
 *.jks
 *.pk8
+
+# Dependências locais dos testes de navegador
+frontend-test/node_modules/

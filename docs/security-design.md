@@ -85,3 +85,7 @@ Os controles serão rastreados nos testes unitários, integração PostgreSQL re
 Referências: [OWASP API Security Top 10](https://owasp.org/API-Security/editions/2023/en/0x11-t10/), [OWASP File Upload](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html), [Spring Security JWT](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html), [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725).
 
 V6: os escopos efetivos e a identidade lógica da credencial são revalidados sob a trava de tenant; chave de API não autentica usuário. Quotas iniciais em memória e expiração de até 366 dias; veja [integrações](integrations.md). Troca da chave RSA da instalação invalida chaves de integração e exige rotação pelo OWNER. Não reivindicamos auditoria externa ou certificação.
+
+
+## Adaptador de sessão da interface (fase 10)
+O frontend same-origin usa JWT apenas em memória e refresh rotativo em cookie HttpOnly/Secure/SameSite=Strict com Path=/ui/session. Os endpoints REST continuam sem autenticação por cookie. A sessão exige cabeçalho não simples, origem compatível, limites de autenticação existentes e ausência de credenciais ambíguas. CSP, no-store, HTTPS no proxy e DOM sem HTML dinâmico são requisitos. Ver [guia da UI](ui.md).

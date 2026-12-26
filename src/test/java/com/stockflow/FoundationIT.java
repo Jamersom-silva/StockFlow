@@ -107,6 +107,59 @@ class FoundationIT {
     }
 
     @Test
+    void browserUiHasIsolatedCookieSessionAndOriginGuard() throws Exception {
+        var entry=get("/");
+        assertThat(entry.statusCode()).isEqualTo(302);
+        assertThat(entry.headers().firstValue("Location")).contains("/ui/index.html");
+        var html=get("/ui/index.html");
+        assertThat(html.statusCode()).isEqualTo(200);
+        assertThat(html.body()).contains("StockFlow", "/ui/app.js");
+        assertThat(html.headers().firstValue("Content-Security-Policy").orElseThrow()).contains("default-src 'none'", "frame-ancestors 'none'");
+        assertThat(html.headers().firstValue("Cache-Control").orElseThrow()).contains("no-store");
+        assertThat(get("/ui/app.js").statusCode()).isEqualTo(200);
+
+        UUID tenant=UUID.randomUUID();
+        String email="ui-"+tenant+"@example.com", password="browser-session-test-password";
+        identities.provision(tenant,"Browser UI","America/Recife",email,password,"ui-test");
+        var body=Map.of("companyId",tenant.toString(),"email",email,"password",password);
+        String origin="http://localhost:"+port;
+        // Sites externos e submissões de formulário não podem usar o cookie da UI.
+        assertThat(browserSession("login",body,null,false,origin).statusCode()).isEqualTo(403);
+        assertThat(browserSession("login",body,null,true,"https://example.org").statusCode()).isEqualTo(403);
+        var login=browserSession("login",body,null,true,origin);
+        assertThat(login.statusCode()).isEqualTo(200);
+        String set=login.headers().firstValue("Set-Cookie").orElseThrow();
+        assertThat(set).contains("stockflow_ui_refresh=", "Path=/ui/session", "HttpOnly", "Secure", "SameSite=Strict");
+        assertThat(login.body()).doesNotContain("refreshToken");
+        String token=json.readTree(login.body()).path("accessToken").asText();
+        assertThat(call("GET","/me",token,null,200).path("companyId").asText()).isEqualTo(tenant.toString());
+        String cookie=set.split(";",2)[0];
+        var cookieOnly=HttpRequest.newBuilder(URI.create(origin+"/api/v1/products")).header("Cookie",cookie).GET().build();
+        assertThat(HttpClient.newHttpClient().send(cookieOnly,HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(401);
+
+        var refreshed=browserSession("refresh",null,cookie,true,origin);
+        assertThat(refreshed.statusCode()).isEqualTo(200);
+        String rotated=refreshed.headers().firstValue("Set-Cookie").orElseThrow().split(";",2)[0];
+        assertThat(rotated).isNotEqualTo(cookie);
+        var replay=browserSession("refresh",null,cookie,true,origin);
+        assertThat(replay.statusCode()).isEqualTo(401);
+        assertThat(browserSession("refresh",null,rotated,true,origin).statusCode()).isEqualTo(401);
+        var logout=browserSession("logout",null,rotated,true,origin);
+        assertThat(logout.statusCode()).isEqualTo(204);
+        assertThat(logout.headers().firstValue("Set-Cookie").orElseThrow()).contains("Max-Age=0");
+    }
+
+    private HttpResponse<String> browserSession(String action,Object body,String cookie,boolean marker,String origin) throws Exception {
+        var builder=HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/ui/session/"+action))
+                .header("Origin",origin);
+        if(marker)builder.header("X-StockFlow-UI","1");
+        if(cookie!=null)builder.header("Cookie",cookie);
+        if(body!=null)builder.header("Content-Type","application/json");
+        return HttpClient.newHttpClient().send(builder.POST(body==null?HttpRequest.BodyPublishers.noBody():
+                HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
     void migrationHasRunAndRuntimeRoleCannotModifySchemaOrHistory() throws Exception {
         // A conexão operacional funciona, mas não pertence ao schema e não é superusuária.
         assertThat(jdbc.queryForObject("SELECT current_user", String.class)).isEqualTo("stockflow_app");
