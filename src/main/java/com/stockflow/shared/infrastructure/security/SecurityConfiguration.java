@@ -1,6 +1,7 @@
 package com.stockflow.shared.infrastructure.security;
 
 import com.stockflow.identity.application.IdentityFailure;
+import com.stockflow.integration.application.ApiKeyService;
 import com.stockflow.identity.application.IdentityService;
 import com.stockflow.identity.infrastructure.security.AuthRateLimiter;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,7 +28,7 @@ import java.util.UUID;
 @ConditionalOnWebApplication(type=ConditionalOnWebApplication.Type.SERVLET)
 public class SecurityConfiguration {
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http,JwtDecoder decoder,IdentityService identities,AuthRateLimiter limiter,
+    SecurityFilterChain securityFilterChain(HttpSecurity http,JwtDecoder decoder,IdentityService identities,AuthRateLimiter limiter,ApiKeyService keys,
             @Value("${stockflow.docs.enabled:false}") boolean docsEnabled) throws Exception {
 
         // Sem sessão, cookies de autenticação, formulário ou Basic. O fluxo de cookies da UI terá CSRF separado.
@@ -38,7 +39,7 @@ public class SecurityConfiguration {
                 .requestCache(AbstractHttpConfigurer::disable)
                 .csrf(AbstractHttpConfigurer::disable);
 
-        http.addFilterBefore(new RequestSecurityFilter(limiter),BearerTokenAuthenticationFilter.class);
+        http.addFilterBefore(new RequestSecurityFilter(limiter,keys),BearerTokenAuthenticationFilter.class);
         var entryPoint=(org.springframework.security.web.AuthenticationEntryPoint)(req,res,e)->
                 SecurityProblems.write(req,res,401,"INVALID_CREDENTIALS","Credenciais inválidas ou expiradas.");
         http.exceptionHandling(errors->errors.authenticationEntryPoint(entryPoint)
@@ -64,29 +65,44 @@ public class SecurityConfiguration {
             authorize.requestMatchers(HttpMethod.GET,"/actuator/health").permitAll();
             if(docsEnabled) authorize.requestMatchers(HttpMethod.GET,"/v3/api-docs","/v3/api-docs/**","/swagger-ui.html","/swagger-ui/**").permitAll();
             authorize.requestMatchers(HttpMethod.POST,"/api/v1/auth/login","/api/v1/auth/refresh","/api/v1/auth/logout","/api/v1/auth/invitations/accept").permitAll();
-            authorize.requestMatchers(HttpMethod.GET,"/api/v1/me","/api/v1/company").authenticated();
+            authorize.requestMatchers(HttpMethod.GET,"/api/v1/me","/api/v1/company").hasAnyRole("OWNER","MANAGER","OPERATOR","VIEWER");
             authorize.requestMatchers(HttpMethod.PATCH,"/api/v1/company","/api/v1/memberships/*").hasRole("OWNER");
             authorize.requestMatchers(HttpMethod.GET,"/api/v1/memberships").hasRole("OWNER");
             authorize.requestMatchers(HttpMethod.POST,"/api/v1/memberships").hasRole("OWNER");
             authorize.requestMatchers(HttpMethod.GET,"/api/v1/audit-events").hasAnyRole("OWNER","MANAGER");
             // Catálogo: somente rotas implementadas; leituras autenticadas e escritas de gestor.
-            authorize.requestMatchers(HttpMethod.GET,"/api/v1/categories","/api/v1/suppliers","/api/v1/products",
-                    "/api/v1/products/*","/api/v1/products/*/variants","/api/v1/variants/*","/api/v1/products/*/image").authenticated();
+            authorize.requestMatchers(HttpMethod.GET,"/api/v1/categories","/api/v1/products",
+                    "/api/v1/products/*","/api/v1/products/*/variants","/api/v1/variants/*","/api/v1/products/*/image")
+                    .hasAnyAuthority("ROLE_OWNER","ROLE_MANAGER","ROLE_OPERATOR","ROLE_VIEWER","SCOPE_catalog:read");
+            authorize.requestMatchers(HttpMethod.GET,"/api/v1/suppliers").hasAnyRole("OWNER","MANAGER","OPERATOR","VIEWER");
             authorize.requestMatchers(HttpMethod.POST,"/api/v1/categories","/api/v1/suppliers","/api/v1/products","/api/v1/products/*/variants").hasAnyRole("OWNER","MANAGER");
             authorize.requestMatchers(HttpMethod.PATCH,"/api/v1/categories/*","/api/v1/suppliers/*","/api/v1/products/*","/api/v1/variants/*").hasAnyRole("OWNER","MANAGER");
             authorize.requestMatchers(HttpMethod.PUT,"/api/v1/products/*/image").hasAnyRole("OWNER","MANAGER");
             authorize.requestMatchers(HttpMethod.DELETE,"/api/v1/products/*/image").hasAnyRole("OWNER","MANAGER");
             // Estoque: tipos de movimento têm autorização adicional no caso de uso.
-            authorize.requestMatchers(HttpMethod.GET,"/api/v1/locations","/api/v1/batches","/api/v1/batches/*",
-                    "/api/v1/inventory","/api/v1/movements","/api/v1/movements/*","/api/v1/variants/*/minimum-stock/*").authenticated();
-            authorize.requestMatchers(HttpMethod.POST,"/api/v1/movements","/api/v1/batches").hasAnyRole("OWNER","MANAGER","OPERATOR");
+            authorize.requestMatchers(HttpMethod.GET,"/api/v1/locations","/api/v1/inventory","/api/v1/movements","/api/v1/movements/*")
+                    .hasAnyAuthority("ROLE_OWNER","ROLE_MANAGER","ROLE_OPERATOR","ROLE_VIEWER","SCOPE_stock:read");
+            authorize.requestMatchers(HttpMethod.GET,"/api/v1/batches","/api/v1/batches/*")
+                    .hasAnyAuthority("ROLE_OWNER","ROLE_MANAGER","ROLE_OPERATOR","ROLE_VIEWER","SCOPE_batch:read");
+            authorize.requestMatchers(HttpMethod.GET,"/api/v1/variants/*/minimum-stock/*").hasAnyRole("OWNER","MANAGER","OPERATOR","VIEWER");
+            authorize.requestMatchers(HttpMethod.POST,"/api/v1/movements")
+                    .hasAnyAuthority("ROLE_OWNER","ROLE_MANAGER","ROLE_OPERATOR","SCOPE_stock:write");
+            authorize.requestMatchers(HttpMethod.POST,"/api/v1/batches").hasAnyRole("OWNER","MANAGER","OPERATOR");
             authorize.requestMatchers(HttpMethod.POST,"/api/v1/locations","/api/v1/movements/*/reversals").hasAnyRole("OWNER","MANAGER");
             authorize.requestMatchers(HttpMethod.PATCH,"/api/v1/locations/*").hasAnyRole("OWNER","MANAGER");
             authorize.requestMatchers(HttpMethod.PUT,"/api/v1/variants/*/minimum-stock/*").hasAnyRole("OWNER","MANAGER");
             // Validades: VIEWER apenas lê; operadores registram observação e reconhecem, gestores configuram.
-            authorize.requestMatchers(HttpMethod.GET,"/api/v1/products/*/expiration-policy","/api/v1/inspections","/api/v1/inspections/*","/api/v1/alerts").authenticated();
+            authorize.requestMatchers(HttpMethod.GET,"/api/v1/products/*/expiration-policy","/api/v1/inspections","/api/v1/inspections/*").hasAnyRole("OWNER","MANAGER","OPERATOR","VIEWER");
             authorize.requestMatchers(HttpMethod.PUT,"/api/v1/products/*/expiration-policy").hasAnyRole("OWNER","MANAGER");
             authorize.requestMatchers(HttpMethod.POST,"/api/v1/inspections","/api/v1/alerts/*/acknowledgement").hasAnyRole("OWNER","MANAGER","OPERATOR");
+            authorize.requestMatchers(HttpMethod.GET,"/api/v1/alerts")
+                    .hasAnyAuthority("ROLE_OWNER","ROLE_MANAGER","ROLE_OPERATOR","ROLE_VIEWER","SCOPE_alerts:read");
+            // Administração de chaves é exclusivamente humana. PDV acessa somente os próprios eventos.
+            authorize.requestMatchers(HttpMethod.GET,"/api/v1/api-keys","/api/v1/api-keys/*").hasRole("OWNER");
+            authorize.requestMatchers(HttpMethod.POST,"/api/v1/api-keys","/api/v1/api-keys/*/rotation").hasRole("OWNER");
+            authorize.requestMatchers(HttpMethod.DELETE,"/api/v1/api-keys/*").hasRole("OWNER");
+            authorize.requestMatchers(HttpMethod.POST,"/api/v1/integrations/sales").hasAuthority("SCOPE_sales:write");
+            authorize.requestMatchers(HttpMethod.GET,"/api/v1/integrations/sales").hasAnyAuthority("ROLE_OWNER","SCOPE_sales:write");
             // Relatórios carregam dados de toda a empresa: operadores não exportam.
             authorize.requestMatchers(HttpMethod.GET,"/api/v1/reports/expirations","/api/v1/reports/inventory","/api/v1/reports/movements",
                     "/api/v1/reports/losses","/api/v1/reports/inspections").hasAnyRole("OWNER","MANAGER","VIEWER");

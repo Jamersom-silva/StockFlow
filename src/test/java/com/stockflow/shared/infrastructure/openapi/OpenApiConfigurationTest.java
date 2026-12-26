@@ -15,5 +15,6 @@ class OpenApiConfigurationTest {
         assertThat(openApi.getInfo().getTitle()).isEqualTo("StockFlow REST API");
         assertThat(openApi.getInfo().getVersion()).isEqualTo("0.1.0-SNAPSHOT");
         assertThat(openApi.getPaths()).isNull();
+        assertThat(openApi.getComponents().getSecuritySchemes()).containsKeys("bearerAuth","apiKey");
     }
 }

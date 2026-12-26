@@ -5,6 +5,7 @@ import com.stockflow.catalog.domain.CatalogData.*;
 import com.stockflow.catalog.infrastructure.image.ImageCodec;
 import com.stockflow.identity.application.IdentityFailure;
 import com.stockflow.identity.domain.IdentityPrincipal;
+import com.stockflow.shared.domain.RequestActor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -37,8 +38,8 @@ public class CatalogController {
 
     // Categorias e fornecedores são cadastros de apoio independentes do saldo.
     @GetMapping("/categories")
-    @Operation(summary="Listar categorias")
-    public Page<Category> categories(@AuthenticationPrincipal IdentityPrincipal actor,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
+    @Operation(security={@SecurityRequirement(name="bearerAuth"),@SecurityRequirement(name="apiKey")},summary="Listar categorias")
+    public Page<Category> categories(@AuthenticationPrincipal RequestActor actor,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
         return catalog.categories(actor,page,size);
     }
     @PostMapping("/categories")
@@ -69,8 +70,8 @@ public class CatalogController {
 
     // Busca paginada e criação transacional de produto com sua variante inicial.
     @GetMapping("/products")
-    @Operation(summary="Pesquisar produtos por nome, SKU ou código de barras")
-    public Page<Product> products(@AuthenticationPrincipal IdentityPrincipal actor,
+    @Operation(security={@SecurityRequirement(name="bearerAuth"),@SecurityRequirement(name="apiKey")},summary="Pesquisar produtos por nome, SKU ou código de barras")
+    public Page<Product> products(@AuthenticationPrincipal RequestActor actor,
             @RequestParam(required=false) String q,@RequestParam(required=false) String sku,@RequestParam(required=false) String barcode,
             @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
         return catalog.products(actor,q,sku,barcode,page,size);
@@ -81,16 +82,16 @@ public class CatalogController {
         var result=catalog.createProduct(actor,body.input(),request(r));return created("/products/"+result.id(),result);
     }
     @GetMapping("/products/{id}")
-    @Operation(summary="Consultar produto")
-    public Product product(@AuthenticationPrincipal IdentityPrincipal actor,@PathVariable UUID id) {return catalog.product(actor,id);}
+    @Operation(security={@SecurityRequirement(name="bearerAuth"),@SecurityRequirement(name="apiKey")},summary="Consultar produto")
+    public Product product(@AuthenticationPrincipal RequestActor actor,@PathVariable UUID id) {return catalog.product(actor,id);}
     @PatchMapping("/products/{id}")
     @Operation(summary="Alterar ou arquivar produto",requestBody=@io.swagger.v3.oas.annotations.parameters.RequestBody(content=@Content(schema=@Schema(implementation=CatalogRequests.ProductPatchSchema.class))))
     public Product product(@AuthenticationPrincipal IdentityPrincipal actor,@PathVariable UUID id,@RequestBody JsonNode body,HttpServletRequest r) {
         return catalog.patchProduct(actor,id,CatalogRequests.product(body),request(r));
     }
     @GetMapping("/products/{id}/variants")
-    @Operation(summary="Listar variantes do produto")
-    public Page<Variant> variants(@AuthenticationPrincipal IdentityPrincipal actor,@PathVariable UUID id,
+    @Operation(security={@SecurityRequirement(name="bearerAuth"),@SecurityRequirement(name="apiKey")},summary="Listar variantes do produto")
+    public Page<Variant> variants(@AuthenticationPrincipal RequestActor actor,@PathVariable UUID id,
             @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
         return catalog.variants(actor,id,page,size);
     }
@@ -100,8 +101,8 @@ public class CatalogController {
         var result=catalog.createVariant(actor,id,body.input(),request(r));return created("/variants/"+result.id(),result);
     }
     @GetMapping("/variants/{id}")
-    @Operation(summary="Consultar variante")
-    public Variant variant(@AuthenticationPrincipal IdentityPrincipal actor,@PathVariable UUID id) {return catalog.variant(actor,id);}
+    @Operation(security={@SecurityRequirement(name="bearerAuth"),@SecurityRequirement(name="apiKey")},summary="Consultar variante")
+    public Variant variant(@AuthenticationPrincipal RequestActor actor,@PathVariable UUID id) {return catalog.variant(actor,id);}
     @PatchMapping("/variants/{id}")
     @Operation(summary="Alterar ou arquivar variante",requestBody=@io.swagger.v3.oas.annotations.parameters.RequestBody(content=@Content(schema=@Schema(implementation=CatalogRequests.VariantPatchSchema.class))))
     public Variant variant(@AuthenticationPrincipal IdentityPrincipal actor,@PathVariable UUID id,@RequestBody JsonNode body,HttpServletRequest r) {
@@ -125,8 +126,8 @@ public class CatalogController {
         } finally {uploadSlot.release();}
     }
     @GetMapping(value="/products/{id}/image",produces={"image/jpeg","image/png"})
-    @Operation(summary="Obter foto privada")
-    public ResponseEntity<byte[]> image(@AuthenticationPrincipal IdentityPrincipal actor,@PathVariable UUID id) {
+    @Operation(security={@SecurityRequirement(name="bearerAuth"),@SecurityRequirement(name="apiKey")},summary="Obter foto privada")
+    public ResponseEntity<byte[]> image(@AuthenticationPrincipal RequestActor actor,@PathVariable UUID id) {
         var image=catalog.image(actor,id);
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(image.mimeType())).cacheControl(CacheControl.noStore())
                 .header("X-Content-Type-Options","nosniff").body(image.bytes());

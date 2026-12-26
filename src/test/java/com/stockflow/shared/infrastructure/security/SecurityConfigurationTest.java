@@ -2,6 +2,9 @@ package com.stockflow.shared.infrastructure.security;
 
 import org.junit.jupiter.api.Test;
 import com.stockflow.identity.application.IdentityService;
+import com.stockflow.integration.application.ApiKeyService;
+import com.stockflow.integration.domain.IntegrationData.Principal;
+import java.util.Set;
 import com.stockflow.identity.infrastructure.security.AuthRateLimiter;
 import com.stockflow.identity.domain.IdentityPrincipal;
 import com.stockflow.identity.domain.Role;
@@ -36,6 +39,7 @@ class SecurityConfigurationTest {
     @MockitoBean private JwtDecoder decoder;
     @MockitoBean private IdentityService identities;
     @MockitoBean private AuthRateLimiter limiter;
+    @MockitoBean private ApiKeyService keys;
 
     @Test
     void allowsOnlyHealthProbe() throws Exception {
@@ -72,6 +76,17 @@ class SecurityConfigurationTest {
                 .header("Authorization", "Bearer sample-token").contentType("application/json").content("{}")).andExpect(status().isForbidden());
         given(identities.current(tenant, user)).willReturn(new IdentityPrincipal(user, tenant, Role.OPERATOR, "worker@example.com", 1));
         mvc.perform(get("/api/v1/me").header("Authorization", "Bearer sample-token")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void permitsOnlyExplicitIntegrationScopesAndRejectsMixedCredentials() throws Exception {
+        var principal=new Principal(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),Set.of("catalog:read"));
+        given(keys.authenticate(org.mockito.ArgumentMatchers.eq("sample-key"),org.mockito.ArgumentMatchers.anyString())).willReturn(principal);
+        mvc.perform(get("/api/v1/products").header("X-API-Key","sample-key")).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/inventory").header("X-API-Key","sample-key")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/me").header("X-API-Key","sample-key")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/reports/inventory").header("X-API-Key","sample-key")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/products").header("X-API-Key","sample-key").header("Authorization","Bearer sample-token")).andExpect(status().isUnauthorized());
     }
 
     @RestController

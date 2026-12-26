@@ -10,19 +10,21 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * Define os metadados da documentação gerada a partir dos controllers existentes.
- * A especificação de planejamento (58 operações) continua em docs/openapi.json.
+ * A especificação de referência continua em docs/openapi.json.
  */
 @Configuration(proxyBeanMethods = false)
 public class OpenApiConfiguration {
 
     @Bean
     OpenAPI stockFlowOpenApi(@Value("${stockflow.version:0.1.0-SNAPSHOT}") String version) {
-        // Documenta JWT implementado, sem anunciar as API keys futuras.
+        // Documenta JWT para pessoas e API key para sistemas externos.
         return new OpenAPI().info(new Info()
                 .title("StockFlow REST API")
                 .version(version)
-                .description("Self-hosted inventory and expiration management API. Identity stage."))
+                .description("Self-hosted inventory and expiration management API. JWT and scoped API key integrations."))
                 .components(new Components().addSecuritySchemes("bearerAuth",new SecurityScheme()
-                        .type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")));
+                        .type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT"))
+                        .addSecuritySchemes("apiKey",new SecurityScheme().type(SecurityScheme.Type.APIKEY)
+                                .in(SecurityScheme.In.HEADER).name("X-API-Key")));
     }
 }

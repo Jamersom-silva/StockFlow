@@ -6,6 +6,9 @@ import com.stockflow.identity.application.IdentityFailure;
 import com.stockflow.identity.application.IdentityService;
 import com.stockflow.identity.domain.IdentityPrincipal;
 import com.stockflow.identity.domain.Role;
+import com.stockflow.integration.application.ApiKeyService;
+import com.stockflow.integration.domain.IntegrationData.Principal;
+import com.stockflow.shared.domain.RequestActor;
 import com.stockflow.inventory.domain.InventoryData.*;
 import com.stockflow.inventory.domain.Quantity;
 import org.springframework.stereotype.Service;
@@ -29,16 +32,25 @@ public class InventoryService {
     private final IdentityService identities;
     private final Clock clock;
     private final AlertEvaluator alerts;
-    public InventoryService(InventoryRepository repo,IdentityService identities,Clock clock,AlertEvaluator alerts) {this.repo=repo;this.identities=identities;this.clock=clock;this.alerts=alerts;}
+    private final ApiKeyService keys;
+    public InventoryService(InventoryRepository repo,IdentityService identities,Clock clock,AlertEvaluator alerts,ApiKeyService keys) {this.repo=repo;this.identities=identities;this.clock=clock;this.alerts=alerts;this.keys=keys;}
 
-    private record Context(UUID tenant,UUID user,Role role,ZoneId zone) {}
+    private record Context(UUID tenant,UUID user,Role role,ZoneId zone,boolean integration) {}
     private Context authorize(IdentityPrincipal actor,boolean write,boolean manager) {
         var t=actor.companyId();
         String zone=repo.lockTenant(t,write).orElseThrow(IdentityFailure::invalidCredential);
         var current=identities.current(t,actor.userId());
         if(current.authVersion()!=actor.authVersion()) throw IdentityFailure.invalidCredential();
         if(write && (current.role()==Role.VIEWER || manager && current.role()==Role.OPERATOR)) throw IdentityFailure.forbidden();
-        return new Context(t,current.userId(),current.role(),ZoneId.of(zone));
+        return new Context(t,current.userId(),current.role(),ZoneId.of(zone),false);
+    }
+    private Context integration(Principal actor,String scope,boolean write) {
+        return new Context(actor.companyId(),actor.integrationId(),null,keys.require(actor,scope,write),true);
+    }
+    private Context read(RequestActor actor,String scope) {
+        if(actor instanceof Principal integration)return integration(integration,scope,false);
+        if(actor instanceof IdentityPrincipal user)return authorize(user,false,false);
+        throw IdentityFailure.invalidCredential();
     }
     private static String required(String value,int max,String label) {
         if(value==null || value.isBlank() || value.length()>max) throw IdentityFailure.validation(label+" inválido.");
@@ -64,10 +76,13 @@ public class InventoryService {
         if(batch!=null && batch.expiresOn()!=null && batch.expiresOn().isBefore(today))
             throw IdentityFailure.conflict("BATCH_EXPIRED","Lote vencido não é elegível para esta operação.");
     }
-    private void audit(Context c,String action,String resource,UUID id,String request) {repo.audit(c.tenant(),c.user(),action,resource,id,request);}
+    private void audit(Context c,String action,String resource,UUID id,String request) {
+        if(c.integration())repo.auditIntegration(c.tenant(),c.user(),action,resource,id,request);
+        else repo.audit(c.tenant(),c.user(),action,resource,id,request);
+    }
 
     // Locais: preservar pelo menos um ativo e impedir arquivamento com saldo ou mínimo positivo.
-    public Page<Location> locations(IdentityPrincipal actor,int p,int s) {var c=authorize(actor,false,false);page(p,s);return repo.locations(c.tenant(),p,s);}
+    public Page<Location> locations(RequestActor actor,int p,int s) {var c=read(actor,"stock:read");page(p,s);return repo.locations(c.tenant(),p,s);}
     public Location createLocation(IdentityPrincipal actor,String name,String request) {
         var c=authorize(actor,true,true);name=required(name,160,"Nome");
         if(repo.locationNameExists(c.tenant(),name,null)) throw IdentityFailure.conflict("LOCATION_NAME_EXISTS","Nome de local já cadastrado.");
@@ -97,14 +112,14 @@ public class InventoryService {
         var b=new Batch(UUID.randomUUID(),item.id(),code,input.supplierId(),input.manufacturedOn(),input.expiresOn());
         repo.insertBatch(t,b);audit(c,"BATCH_CREATED","BATCH",b.id(),request);return b;
     }
-    public Batch batch(IdentityPrincipal actor,UUID id) {return batch(authorize(actor,false,false).tenant(),id);}
-    public Page<Batch> batches(IdentityPrincipal actor,UUID variant,LocalDate from,LocalDate to,int p,int s) {
-        var c=authorize(actor,false,false);page(p,s);date(from);date(to);interval(from,to);
+    public Batch batch(RequestActor actor,UUID id) {return batch(read(actor,"batch:read").tenant(),id);}
+    public Page<Batch> batches(RequestActor actor,UUID variant,LocalDate from,LocalDate to,int p,int s) {
+        var c=read(actor,"batch:read");page(p,s);date(from);date(to);interval(from,to);
         if(variant!=null) item(c.tenant(),variant);
         return repo.batches(c.tenant(),variant,from,to,p,s);
     }
-    public Page<StockPosition> inventory(IdentityPrincipal actor,UUID variant,UUID location,UUID batch,int p,int s) {
-        var c=authorize(actor,false,false);page(p,s);
+    public Page<StockPosition> inventory(RequestActor actor,UUID variant,UUID location,UUID batch,int p,int s) {
+        var c=read(actor,"stock:read");page(p,s);
         if(variant!=null) item(c.tenant(),variant);if(location!=null) location(c.tenant(),location);if(batch!=null) batch(c.tenant(),batch);
         return repo.inventory(c.tenant(),variant,location,batch,p,s);
     }
@@ -120,13 +135,13 @@ public class InventoryService {
         alerts.reconcile(c.tenant(),variant);
         audit(c,"MINIMUM_STOCK_UPDATED","VARIANT",variant,request);return new MinimumStock(Quantity.text(quantity));
     }
-    public Movement movement(IdentityPrincipal actor,UUID id) {return movement(authorize(actor,false,false).tenant(),id);}
-    public Page<Movement> movements(IdentityPrincipal actor,Instant from,Instant to,int p,int s) {
-        var c=authorize(actor,false,false);page(p,s);interval(from,to);return repo.movements(c.tenant(),from,to,p,s);
+    public Movement movement(RequestActor actor,UUID id) {return movement(read(actor,"stock:read").tenant(),id);}
+    public Page<Movement> movements(RequestActor actor,Instant from,Instant to,int p,int s) {
+        var c=read(actor,"stock:read");page(p,s);interval(from,to);return repo.movements(c.tenant(),from,to,p,s);
     }
 
     // Hash com campos de comprimento explícito (não concatenação ambígua); decimais canônicos tornam retries equivalentes.
-    static String hash(Object... fields) {
+    public static String hash(Object... fields) {
         try {
             var digest=MessageDigest.getInstance("SHA-256");
             for(Object field:fields) {
@@ -138,7 +153,9 @@ public class InventoryService {
         } catch(NoSuchAlgorithmException ex) {throw new IllegalStateException("SHA-256 não disponível",ex);}
     }
     private Movement replay(Context c,String operation,UUID key,String hash) {
-        var previous=repo.idempotency(c.tenant(),c.user(),operation,requiredId(key)).orElse(null);
+        requiredId(key);
+        var previous=(c.integration()?repo.integrationIdempotency(c.tenant(),c.user(),key):
+                repo.idempotency(c.tenant(),c.user(),operation,key)).orElse(null);
         if(previous==null) return null;
         if(!previous.requestHash().equals(hash)) throw IdentityFailure.conflict("IDEMPOTENCY_CONFLICT","Chave já usada com outro conteúdo.");
         // Resultado histórico independe do saldo atual: nenhuma nova escrita em retry idêntico.
@@ -147,8 +164,14 @@ public class InventoryService {
     private Movement finish(Context c,String operation,UUID key,String hash,MovementType type,Instant now,
                             String reason,List<MovementLine> lines,UUID original,String request) {
         var m=new Movement(UUID.randomUUID(),type,now,reason,List.copyOf(lines),original);
-        repo.insertMovement(c.tenant(),c.user(),m);
-        repo.saveIdempotency(c.tenant(),c.user(),operation,key,hash,m.id());
+        if(c.integration()) {
+            repo.insertIntegrationMovement(c.tenant(),c.user(),m);
+            // Vendas usam deduplicação externa envolvendo todos os itens na mesma transação.
+            if(key!=null)repo.saveIntegrationIdempotency(c.tenant(),c.user(),key,hash,m.id());
+        } else {
+            repo.insertMovement(c.tenant(),c.user(),m);
+            repo.saveIdempotency(c.tenant(),c.user(),operation,key,hash,m.id());
+        }
         audit(c,type==MovementType.REVERSAL?"MOVEMENT_REVERSED":"MOVEMENT_CREATED","MOVEMENT",m.id(),request);
         return m;
     }
@@ -166,10 +189,25 @@ public class InventoryService {
     }
     private static Allocation allocation(UUID batch) {return batch==null?Allocation.NOT_APPLICABLE:Allocation.EXPLICIT;}
 
-    public Movement createMovement(IdentityPrincipal actor,UUID key,MovementInput input,String request) {
+    public Movement createMovement(RequestActor actor,UUID key,MovementInput input,String request) {
         if(input.type()==null || input.type()==MovementType.REVERSAL) throw IdentityFailure.validation("Tipo de movimentação inválido.");
         boolean manager=input.type()==MovementType.ADJUST || input.type()==MovementType.DISCARD;
-        var c=authorize(actor,true,manager);var t=c.tenant();
+        Context c;
+        if(actor instanceof Principal integration) {
+            if(input.type()!=MovementType.IN && input.type()!=MovementType.OUT)throw IdentityFailure.forbidden();
+            c=integration(integration,"stock:write",true);
+        } else if(actor instanceof IdentityPrincipal user)c=authorize(user,true,manager);
+        else throw IdentityFailure.invalidCredential();
+        return applyMovement(c,requiredId(key),input,request);
+    }
+
+    /** Uso interno de evento confirmado: sem retry individual, pois o evento inteiro é atômico. */
+    public Movement sale(Principal actor,UUID variant,UUID location,UUID batch,String qty,String request) {
+        var c=integration(actor,"sales:write",true);
+        return applyMovement(c,null,new MovementInput(MovementType.OUT,variant,location,batch,null,qty,null,"Venda externa"),request);
+    }
+    private Movement applyMovement(Context c,UUID key,MovementInput input,String request) {
+        var t=c.tenant();
         String reason=required(input.reason(),500,"Motivo");
         requiredId(input.variantId());requiredId(input.locationId());
         if((input.type()==MovementType.TRANSFER)!=(input.destinationLocationId()!=null) ||
@@ -179,7 +217,7 @@ public class InventoryService {
             throw IdentityFailure.validation("Direção do ajuste obrigatória somente para ADJUST.");
         var qty=Quantity.parse(input.quantity(),true,true);
         String hash=hash(input.type(),input.variantId(),input.locationId(),input.batchId(),input.destinationLocationId(),Quantity.text(qty),input.adjustmentDirection(),reason);
-        Movement prior=replay(c,"MOVEMENT",key,hash);if(prior!=null)return prior;
+        if(key!=null){Movement prior=replay(c,"MOVEMENT",key,hash);if(prior!=null)return prior;}
 
         var item=item(t,input.variantId());active(item);managed(item);
         qty=Quantity.parse(input.quantity(),item.fractionalAllowed(),true);
@@ -223,7 +261,17 @@ public class InventoryService {
     }
 
     public Movement reverse(IdentityPrincipal actor,UUID originalId,UUID key,ReversalInput input,String request) {
-        var c=authorize(actor,true,true);var t=c.tenant();String reason=required(input.reason(),500,"Motivo");
+        var c=authorize(actor,true,true);
+        return applyReversal(c,originalId,requiredId(key),input,request);
+    }
+    /** Só o serviço de integração chama esta compensação após verificar a venda própria. */
+    public Movement saleReversal(Principal actor,UUID originalId,List<ReversalLine> lines,String request) {
+        var c=integration(actor,"sales:write",true);
+        if(!repo.integrationOwnsSale(c.tenant(),c.user(),originalId))throw IdentityFailure.notFound();
+        return applyReversal(c,originalId,null,new ReversalInput("Compensação de venda externa",lines),request);
+    }
+    private Movement applyReversal(Context c,UUID originalId,UUID key,ReversalInput input,String request) {
+        var t=c.tenant();String reason=required(input.reason(),500,"Motivo");
         if(input.lines()==null || input.lines().isEmpty() || input.lines().size()>MAX_LINES) throw IdentityFailure.validation("Informe de 1 a 100 linhas para reversão.");
         // Ordenar por posição para hash estável mesmo que o cliente altere a ordem das linhas.
         var amounts=new TreeMap<UUID,BigDecimal>();
@@ -232,7 +280,7 @@ public class InventoryService {
         var fields=new ArrayList<Object>();fields.add(originalId);fields.add(reason);
         amounts.forEach((id,q)->{fields.add(id);fields.add(Quantity.text(q));});
         String hash=hash(fields.toArray());
-        Movement prior=replay(c,"REVERSAL",key,hash);if(prior!=null)return prior;
+        if(key!=null){Movement prior=replay(c,"REVERSAL",key,hash);if(prior!=null)return prior;}
         var original=movement(t,originalId);
         if(original.type()==MovementType.REVERSAL) throw IdentityFailure.conflict("REVERSAL_OF_REVERSAL","Reversão de reversão não é permitida; realize ajuste autorizado.");
         var originalLines=new HashMap<UUID,MovementLine>();original.lines().forEach(l->originalLines.put(l.positionId(),l));
@@ -253,7 +301,7 @@ public class InventoryService {
             // Reversão que repõe saldo vencido requer processo físico de ajuste/descarte; nunca liberar retorno automático.
             BigDecimal delta=originalDelta.signum()>0?qty.negate():qty;
             if(delta.signum()>0 && position.batchId()!=null) nonExpired(batch(t,position.batchId()),today);
-            lines.add(line(t,position,delta,allocation(position.batchId()),now));
+            lines.add(line(t,position,delta,c.integration() && originalLine.allocation()==Allocation.FEFO_ASSUMED?Allocation.FEFO_ASSUMED:allocation(position.batchId()),now));
         }
         var result=finish(c,"REVERSAL",key,hash,MovementType.REVERSAL,now,reason,lines,originalId,request);
         // Todas as linhas originais pertencem à mesma variante.

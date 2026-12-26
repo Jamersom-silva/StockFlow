@@ -4,6 +4,7 @@ import com.stockflow.expiration.application.ExpirationService;
 import com.stockflow.expiration.domain.ExpirationData.*;
 import com.stockflow.identity.domain.IdentityData.ExpirationPolicy;
 import com.stockflow.identity.domain.IdentityPrincipal;
+import com.stockflow.shared.domain.RequestActor;
 import com.stockflow.inventory.domain.InventoryData.Page;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -51,8 +52,8 @@ public class ExpirationController {
         return ResponseEntity.created(URI.create("/api/v1/inspections/"+result.id())).body(result);
     }
     @GetMapping("/alerts")
-    @Operation(summary="Listar alertas; sem state, inclui abertos e reconhecidos")
-    public Page<Alert> alerts(@AuthenticationPrincipal IdentityPrincipal actor,@RequestParam(required=false) State state,
+    @Operation(security={@SecurityRequirement(name="bearerAuth"),@SecurityRequirement(name="apiKey")},summary="Listar alertas; sem state, inclui abertos e reconhecidos")
+    public Page<Alert> alerts(@AuthenticationPrincipal RequestActor actor,@RequestParam(required=false) State state,
             @RequestParam(required=false) UUID locationId,@RequestParam(required=false) Severity severity,
             @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size){
         return service.alerts(actor,state,locationId,severity,page,size);

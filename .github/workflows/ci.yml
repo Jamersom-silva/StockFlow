@@ -169,6 +169,21 @@ jobs:
           with urllib.request.urlopen(req,timeout=15) as response:
               acknowledged=json.load(response)
           assert acknowledged["state"]=="ACKNOWLEDGED"
+          # API Key emitida pelo OWNER; o PDV confirma uma venda e recebe os mesmos movimentos no retry.
+          key_expiry=(datetime.now(timezone.utc)+timedelta(days=30)).isoformat()
+          issued=post("/api-keys",{"label":"Smoke PDV","scopes":["sales:write","stock:read"],"expiresAt":key_expiry})
+          api_secret=issued["secret"]
+          integration_id=issued["metadata"]["id"]
+          sale_body={"externalEventId":"SMOKE-PDV-1","eventType":"SALE","locationId":location_id,"items":[{"sku":"SMOKE-01","quantity":"1"}]}
+          retry_id=str(uuid.uuid4())
+          def pdv_sale(secret,retry,body):
+              req=urllib.request.Request(base+"/integrations/sales",data=json.dumps(body).encode(),headers={
+                  "X-API-Key":secret,"Content-Type":"application/json","Idempotency-Key":retry})
+              with urllib.request.urlopen(req,timeout=35) as response:
+                  assert response.status==201
+                  return json.load(response)
+          accepted=pdv_sale(api_secret,retry_id,sale_body)
+          assert pdv_sale(api_secret,retry_id,sale_body)==accepted
           # Reinicia apenas a API; mantém banco, fotos e chave JWT persistentes.
           import subprocess, time
           subprocess.run(["docker","compose","restart","api"],check=True,timeout=60)
@@ -186,6 +201,22 @@ jobs:
           with urllib.request.urlopen(urllib.request.Request(base+"/alerts",headers=auth),timeout=15) as response:
               restored=json.load(response)["items"]
           assert acknowledged in restored
+          # Chave HMAC e deduplicação devem sobreviver ao reinício; rotação preserva identidade.
+          assert pdv_sale(api_secret,str(uuid.uuid4()),sale_body)==accepted
+          rotated=post("/api-keys/"+integration_id+"/rotation",{"expiresAt":key_expiry},status=200)
+          assert rotated["metadata"]["id"]==integration_id
+          try:
+              pdv_sale(api_secret,retry_id,sale_body)
+              raise AssertionError("Chave rotacionada continuou válida")
+          except urllib.error.HTTPError as exc:
+              assert exc.code==401
+          assert pdv_sale(rotated["secret"],str(uuid.uuid4()),sale_body)==accepted
+          return_body={**sale_body,"externalEventId":"SMOKE-PDV-RETURN","eventType":"RETURN","originalExternalEventId":"SMOKE-PDV-1"}
+          pdv_sale(rotated["secret"],str(uuid.uuid4()),return_body)
+          with urllib.request.urlopen(urllib.request.Request(base+"/inventory?variantId="+variant_id,headers=auth),timeout=15) as response:
+              assert json.load(response)["items"][0]["quantity"]=="3"
+          with urllib.request.urlopen(urllib.request.Request(base+"/api-keys/"+integration_id,method="DELETE",headers=auth),timeout=15) as response:
+              assert response.status==204
           # Exporta validade real em PDF e CSV antes de zerar a observação.
           # Foto de produto usa a mesma imagem PNG já sanitizada.
           path=base+"/products/"+expiry["id"]+"/image"

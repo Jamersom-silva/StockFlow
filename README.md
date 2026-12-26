@@ -6,14 +6,14 @@ Open-source, self-hosted REST API for inventory, batch tracking and expiration m
 Evolução conceitual de um projeto acadêmico de controle de estoque para uma API reutilizável por diferentes segmentos comerciais. Cada organização instala e administra sua própria infraestrutura, sem dependência de um servidor do autor.
 
 ## Status
-Modelagem, fundação, identidade, catálogo, estoque e validades aprovados ([PR #1](https://github.com/Jamersom-silva/StockFlow/pull/1), [PR #2](https://github.com/Jamersom-silva/StockFlow/pull/2), [PR #3](https://github.com/Jamersom-silva/StockFlow/pull/3), [PR #4](https://github.com/Jamersom-silva/StockFlow/pull/4), [PR #5](https://github.com/Jamersom-silva/StockFlow/pull/5), [PR #6](https://github.com/Jamersom-silva/StockFlow/pull/6)). O módulo de relatórios acrescenta exportação PDF/CSV de validades, estoque, movimentos, perdas e conferências. API keys, interface sonora e release de produção permanecem planejados.
+Modelagem, fundação, identidade, catálogo, estoque, validades e relatórios aprovados (PRs #1–#7). O módulo de integrações acrescenta API Keys de escopos limitados, rotação, venda confirmada, devolução, cancelamento e reconciliação. Interface sonora e release de produção permanecem planejados.
 
 ## Funcionalidades implementadas e planejadas
 - Catálogo com variantes, unidades e fotos opcionais (implementado).
 - Estoque multiempresa e múltiplos locais, movimentações auditáveis e mínimo de estoque (implementado).
 - Lotes, datas de validade, conferência física manual e alertas persistidos configuráveis (implementados).
 - Relatórios PDF/CSV de validade (PDF com foto), estoque, movimentações, perdas e conferências (implementados).
-- Integração opcional com PDV/ERP, API keys e idempotência.
+- Integração opcional com PDV/ERP, API Keys, idempotência durável e compensações (contrato implementado; adaptação ao sistema externo é necessária).
 - Interface de referência futura com alertas sonoros.
 
 ## Stack
@@ -38,7 +38,7 @@ docker compose ps
 curl http://localhost:8080/actuator/health
 ```
 
-A API atende apenas em localhost por padrão. PostgreSQL não é publicado na rede do host. O health retorna estado agregado; a documentação gerada fica em `/swagger-ui.html` e `/v3/api-docs` quando habilitada (exibe os controllers implementados; o contrato de planejamento contém 58 operações). Identidade, catálogo, estoque, validades e relatórios estão disponíveis conforme autenticação e papel; rotas futuras permanecem bloqueadas. Consulte o [guia de identidade](docs/identity.md) para provisionar a primeira empresa e obter tokens. Consulte o [guia de catálogo](docs/catalog.md) para criar produtos e fotos e o [guia de estoque](docs/inventory.md) para movimentações e o [guia de validades](docs/expiration.md) para conferências e alertas e o [guia de relatórios](docs/reports.md) para exportações PDF/CSV. Preserve os volumes `postgres-data`, `jwt-keys` e `product-images` para backup. Para parar: `docker compose down` (preserva os dados). Não use `down -v` em instalação com dados importantes.
+A API atende apenas em localhost por padrão. PostgreSQL não é publicado na rede do host. O health retorna estado agregado; a documentação gerada fica em `/swagger-ui.html` e `/v3/api-docs` quando habilitada (exibe os controllers implementados; o contrato de planejamento contém 60 operações). Identidade, catálogo, estoque, validades, relatórios e integrações estão disponíveis conforme autenticação e papel; rotas futuras permanecem bloqueadas. Consulte o [guia de identidade](docs/identity.md) para provisionar a primeira empresa e obter tokens. Consulte o [guia de catálogo](docs/catalog.md) para criar produtos e fotos e o [guia de estoque](docs/inventory.md) para movimentações e o [guia de validades](docs/expiration.md) para conferências e alertas e o [guia de relatórios](docs/reports.md) para exportações PDF/CSV. Consulte [integrações](docs/integrations.md) para API Keys e PDV. Preserve os volumes `postgres-data`, `jwt-keys` e `product-images` para backup. Para parar: `docker compose down` (preserva os dados). Não use `down -v` em instalação com dados importantes.
 
 Para desenvolver Java localmente, utilize JDK 21 e Maven 3.9.x; `mvn test` roda os testes isolados e `mvn verify` também exige Docker para Testcontainers. Veja [guia da fundação](docs/foundation.md).
 
@@ -55,6 +55,7 @@ Para desenvolver Java localmente, utilize JDK 21 e Maven 3.9.x; `mvn test` roda 
 - [Gestão de estoque](docs/inventory.md)
 - [Validades, conferências e alertas](docs/expiration.md)
 - [Relatórios PDF e CSV](docs/reports.md)
+- [API Keys e integração com PDV/ERP](docs/integrations.md)
 - [Roadmap](docs/roadmap.md)
 - [Decisões arquiteturais](docs/adr/0001-architecture.md)
 

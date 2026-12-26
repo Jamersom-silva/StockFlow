@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "StockFlow REST API",
-    "version": "0.3.0-draft",
-    "description": "Contrato de referência StockFlow: 53 de 58 operações implementadas nas etapas de identidade, catálogo, estoque, validades e relatórios; demais planejadas. Consulte api-contracts.md."
+    "version": "0.4.0",
+    "description": "Contrato de referência StockFlow: 60 operações implementadas nas etapas de identidade, catálogo, estoque, validades, relatórios e integrações. Consulte api-contracts.md."
   },
   "servers": [
     {
@@ -1615,10 +1615,13 @@
       "get": {
         "operationId": "listAlerts",
         "summary": "Consultar alertas",
-        "description": "JWT. Sem state, lista OPEN e ACKNOWLEDGED. LOW_STOCK é por variante/local; EXPIRATION por variante/local/lote. Ordenação por severidade e atualização.",
+        "description": "JWT. Sem state, lista OPEN e ACKNOWLEDGED. LOW_STOCK é por variante/local; EXPIRATION por variante/local/lote. Ordenação por severidade e atualização. API key exige alerts:read.",
         "security": [
           {
             "bearerAuth": []
+          },
+          {
+            "apiKey": []
           }
         ],
         "parameters": [
@@ -1983,7 +1986,7 @@
       "post": {
         "operationId": "createApiKey",
         "summary": "Criar API key",
-        "description": "OWNER; segredo retornado somente na criação.",
+        "description": "OWNER; segredo retornado somente na criação, expiração obrigatória de até 366 dias.",
         "security": [
           {
             "bearerAuth": []
@@ -2042,6 +2045,9 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
           }
         }
       }
@@ -2050,7 +2056,7 @@
       "delete": {
         "operationId": "revokeApiKey",
         "summary": "Revogar API key",
-        "description": "OWNER; efeito nas próximas requisições.",
+        "description": "OWNER; revoga definitivamente a integração e o segredo corrente.",
         "security": [
           {
             "bearerAuth": []
@@ -2153,7 +2159,7 @@
       "post": {
         "operationId": "acceptSaleEvent",
         "summary": "Registrar evento externo de venda",
-        "description": "API key sales:write; eventos de CANCELLATION/RETURN exigem originalExternalEventId. Lote explícito ou FEFO presumido. Atomicidade para todos os itens, deduplicação por principal e externalEventId.",
+        "description": "API key sales:write; venda confirmada multi-item, atômica, deduplicada por integração e externalEventId ou Idempotency-Key. CANCELLATION exige todas as quantidades restantes, RETURN permite devolução parcial; ambas exigem originalExternalEventId da própria venda no mesmo local.",
         "security": [
           {
             "apiKey": []
@@ -2209,6 +2215,74 @@
           },
           "422": {
             "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          }
+        }
+      },
+      "get": {
+        "operationId": "getSaleEvent",
+        "summary": "Consultar evento externo aceito",
+        "description": "Própria integração com sales:write, ou OWNER com integrationId no mesmo tenant. 404 se não aceito.",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "externalEventId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "integrationId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Obrigatório para OWNER, omitido por integração."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaleResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
           },
           "429": {
             "$ref": "#/components/responses/Problem429"
@@ -4391,6 +4465,78 @@
           }
         }
       }
+    },
+    "/api-keys/{id}/rotation": {
+      "post": {
+        "operationId": "rotateApiKey",
+        "summary": "Rotacionar API key",
+        "description": "OWNER; invalida o segredo anterior, preservando identidade e histórico. Expiração futura até 366 dias.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyRotation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "200": {
+            "description": "Novo segredo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyIssued"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -5572,7 +5718,7 @@
           },
           "secret": {
             "type": "string",
-            "description": "Exibido apenas no momento da criação."
+            "description": "Exibido apenas na criação ou rotação; nunca retornado em GET."
           }
         },
         "required": [
@@ -6630,6 +6776,19 @@
           "page",
           "size",
           "totalElements"
+        ]
+      },
+      "KeyRotation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "expiresAt"
         ]
       }
     },

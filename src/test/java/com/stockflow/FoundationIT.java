@@ -670,6 +670,135 @@ class FoundationIT {
         return response.body().isBlank() ? null : json.readTree(response.body());
     }
 
+    // Chamadas externas nunca usam JWT de um funcionário como identidade da integração.
+    private HttpResponse<String> integrationRequest(String method,String path,String apiKey,String jwt,String retry,Object body) throws Exception {
+        var builder=HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/v1"+path)).timeout(Duration.ofSeconds(30));
+        if(apiKey!=null)builder.header("X-API-Key",apiKey);
+        if(jwt!=null)builder.header("Authorization","Bearer "+jwt);
+        if(retry!=null)builder.header("Idempotency-Key",retry);
+        if(body!=null)builder.header("Content-Type","application/json");
+        return HttpClient.newHttpClient().send(builder.method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),HttpResponse.BodyHandlers.ofString());
+    }
+    private JsonNode external(String method,String path,String apiKey,String retry,Object body,int expected) throws Exception {
+        var response=integrationRequest(method,path,apiKey,null,retry,body);
+        assertThat(response.statusCode()).as(method+" "+path+" status: "+response.body()).isEqualTo(expected);
+        return response.body().isBlank()?null:json.readTree(response.body());
+    }
+    private Map<String,Object> keyInput(List<String> scopes){
+        return Map.of("label","PDV de teste","scopes",scopes,"expiresAt",java.time.Instant.now().plus(Duration.ofDays(30)).toString());
+    }
+    private Map<String,Object> sale(String externalId,String eventType,String location,String original,List<Map<String,Object>> items){
+        var body=new HashMap<String,Object>(Map.of("externalEventId",externalId,"eventType",eventType,"locationId",location,"items",items));
+        if(original!=null)body.put("originalExternalEventId",original);
+        return body;
+    }
+    private Map<String,Object> saleItem(String sku,String qty,String batch){
+        var item=new HashMap<String,Object>(Map.of("sku",sku,"quantity",qty));if(batch!=null)item.put("batchId",batch);return item;
+    }
+    @Test
+    void authenticatesScopedIntegrationsAndProcessesAtomicSalesWithDurableRetries() throws Exception {
+        var tenant=UUID.randomUUID();var other=UUID.randomUUID();
+        String token=owner(tenant,"Mercado PDV"),foreign=owner(other,"Outro PDV"),loc=defaultLocation(token),otherLoc=defaultLocation(foreign);
+        String operator=member(tenant,token,"OPERATOR");
+        List<String> scopes=List.of("catalog:read","stock:read","stock:write","batch:read","alerts:read","sales:write");
+        call("POST","/api-keys",operator,keyInput(scopes),403);
+        call("POST","/api-keys",token,keyInput(List.of("sales:write","sales:write")),422);
+        var issued=call("POST","/api-keys",token,keyInput(scopes),201);
+        String key=issued.path("secret").asText(),id=issued.path("metadata").path("id").asText();
+        assertThat(key).startsWith("sfk_");
+        assertThat(call("GET","/api-keys/"+id,token,null,200).toString()).doesNotContain(key,"secret");
+        assertThat(call("GET","/api-keys",token,null,200).toString()).doesNotContain(key,"secret");
+        call("GET","/api-keys/"+id,foreign,null,404);
+        String digest=jdbc.queryForObject("SELECT secret_hash FROM api_key_credentials WHERE api_key_id=?",String.class,UUID.fromString(id));
+        assertThat(digest).matches("[0-9a-f]{64}").isNotEqualTo(key);
+        var otherKey=call("POST","/api-keys",foreign,keyInput(scopes),201).path("secret").asText();
+        var catalogOnly=call("POST","/api-keys",token,keyInput(List.of("catalog:read")),201).path("secret").asText();
+        external("GET","/products",catalogOnly,null,null,200);
+        external("GET","/inventory",catalogOnly,null,null,403);
+        external("GET","/api-keys",key,null,null,403);
+        external("GET","/me",key,null,null,403);
+        external("GET","/reports/inventory",key,null,null,403);
+        assertThat(integrationRequest("GET","/products",key,token,null,null).statusCode()).isEqualTo(401);
+        external("GET","/products","sfk_invalid",null,null,401);
+        String fake=key.substring(0,key.length()-2)+(key.charAt(key.length()-2)=='A'?"B":"A")+key.substring(key.length()-1);
+        external("GET","/products",fake,null,null,401);
+
+        // Produtos comuns e perecíveis: mesma lógica de movimento já usada por funcionários.
+        String a=variantId(stockProduct(token,"A-PLAIN","NONE",true,true));
+        String b=variantId(stockProduct(token,"Z-EXP","EXPIRY",true,false));
+        LocalDate today=LocalDate.now(ZoneId.of("America/Recife"));
+        String early=lot(token,b,"EARLY",today.plusDays(2)),late=lot(token,b,"LATE",today.plusDays(5));
+        String entryRetry=UUID.randomUUID().toString();
+        var entry=move("IN",a,loc,"10.5");
+        var entryResult=external("POST","/movements",key,entryRetry,entry,201);
+        assertThat(external("POST","/movements",key,entryRetry,entry,201)).isEqualTo(entryResult);
+        external("POST","/movements",key,UUID.randomUUID().toString(),move("DISCARD",a,loc,"1"),403);
+        record(token,with(move("IN",b,loc,"2"),"batchId",early),201);
+        record(token,with(move("IN",b,loc,"5"),"batchId",late),201);
+        external("GET","/batches/"+early,key,null,null,200);
+        external("GET","/batches/"+early,otherKey,null,null,404);
+        external("GET","/alerts",key,null,null,200);
+        external("GET","/inventory?locationId="+otherLoc,key,null,null,404);
+
+        var fail=sale("failed-sale","SALE",loc,null,List.of(saleItem("A-PLAIN","1",null),saleItem("Z-EXP","100",null)));
+        String failedRetry=UUID.randomUUID().toString();
+        external("POST","/integrations/sales",key,failedRetry,fail,409);
+        assertThat(balance(token,a,loc)).isEqualTo("10.5");
+        external("GET","/integrations/sales?externalEventId=failed-sale",key,null,null,404);
+        var body=sale("sale-1","SALE",loc,null,List.of(saleItem("A-PLAIN","2.5",null),saleItem("Z-EXP","3",null)));
+        String retry=UUID.randomUUID().toString();
+        external("POST","/integrations/sales",catalogOnly,retry,body,403);
+        keyed("POST","/integrations/sales",token,retry,body,403);
+        var result=external("POST","/integrations/sales",key,retry,body,201);
+        assertThat(result.path("movementIds").size()).isEqualTo(2);
+        assertThat(balance(token,a,loc)).isEqualTo("8");
+        assertThat(call("GET","/inventory?batchId="+early,token,null,200).path("items").get(0).path("quantity").asText()).isEqualTo("0");
+        assertThat(call("GET","/inventory?batchId="+late,token,null,200).path("items").get(0).path("quantity").asText()).isEqualTo("4");
+        String movement=result.path("movementIds").get(0).asText();
+        assertThat(jdbc.queryForObject("SELECT actor_type FROM movements WHERE id=?",String.class,UUID.fromString(movement))).isEqualTo("INTEGRATION");
+        assertThat(jdbc.queryForObject("SELECT actor_id FROM movements WHERE id=?",UUID.class,UUID.fromString(movement))).isEqualTo(UUID.fromString(id));
+        assertThat(external("POST","/integrations/sales",key,retry,body,201)).isEqualTo(result);
+        String alias=UUID.randomUUID().toString();
+        var reordered=sale("sale-1","SALE",loc,null,List.of(saleItem("Z-EXP","3.0",null),saleItem("a-plain","2.5000",null)));
+        assertThat(external("POST","/integrations/sales",key,alias,reordered,201)).isEqualTo(result);
+        external("POST","/integrations/sales",key,alias,sale("sale-2","SALE",loc,null,List.of(saleItem("A-PLAIN","1",null))),409);
+        external("GET","/integrations/sales?externalEventId=sale-1",otherKey,null,null,404);
+        String secondSalesKey=call("POST","/api-keys",token,keyInput(List.of("sales:write")),201).path("secret").asText();
+        external("GET","/integrations/sales?externalEventId=sale-1",secondSalesKey,null,null,404);
+        external("POST","/integrations/sales",secondSalesKey,UUID.randomUUID().toString(),sale("foreign-return","RETURN",loc,"sale-1",List.of(saleItem("A-PLAIN","1",null))),404);
+        external("POST","/integrations/sales",key,UUID.randomUUID().toString(),sale("numeric","SALE",loc,null,List.of(Map.of("sku","A-PLAIN","quantity",1))),400);
+        assertThat(call("GET","/integrations/sales?externalEventId=sale-1&integrationId="+id,token,null,200)).isEqualTo(result);
+
+        // Rotação invalida o segredo antigo, mas preserva eventos e idempotência da integração lógica.
+        var rotated=call("POST","/api-keys/"+id+"/rotation",token,Map.of("expiresAt",java.time.Instant.now().plus(Duration.ofDays(30)).toString()),200);
+        String next=rotated.path("secret").asText();
+        assertThat(next).isNotEqualTo(key);assertThat(rotated.path("metadata").path("id").asText()).isEqualTo(id);
+        external("GET","/products",key,null,null,401);
+        assertThat(external("POST","/integrations/sales",next,UUID.randomUUID().toString(),body,201)).isEqualTo(result);
+        assertThat(external("POST","/movements",next,entryRetry,entry,201)).isEqualTo(entryResult);
+        external("POST","/integrations/sales",next,UUID.randomUUID().toString(),sale("excess","RETURN",loc,"sale-1",List.of(saleItem("A-PLAIN","3",null))),409);
+        external("POST","/integrations/sales",next,UUID.randomUUID().toString(),sale("partial-cancel","CANCELLATION",loc,"sale-1",List.of(saleItem("A-PLAIN","1",null))),409);
+        external("POST","/integrations/sales",next,UUID.randomUUID().toString(),sale("return","RETURN",loc,"sale-1",List.of(saleItem("A-PLAIN","1",null),saleItem("Z-EXP","1",early))),201);
+        assertThat(balance(token,a,loc)).isEqualTo("9");
+        var cancel=sale("cancel","CANCELLATION",loc,"sale-1",List.of(saleItem("A-PLAIN","1.5",null),saleItem("Z-EXP","2",null)));
+        external("POST","/integrations/sales",next,UUID.randomUUID().toString(),cancel,201);
+        assertThat(balance(token,a,loc)).isEqualTo("10.5");
+        external("POST","/integrations/sales",next,UUID.randomUUID().toString(),sale("double-return","RETURN",loc,"sale-1",List.of(saleItem("Z-EXP","1",null))),409);
+
+        // Dois retries concorrentes com IDs distintos para o mesmo evento não duplicam a baixa.
+        var race=sale("race","SALE",loc,null,List.of(saleItem("A-PLAIN","1",null)));
+        var f1=CompletableFuture.supplyAsync(()->{try{return external("POST","/integrations/sales",next,UUID.randomUUID().toString(),race,201);}catch(Exception e){throw new java.util.concurrent.CompletionException(e);}});
+        var f2=CompletableFuture.supplyAsync(()->{try{return external("POST","/integrations/sales",next,UUID.randomUUID().toString(),race,201);}catch(Exception e){throw new java.util.concurrent.CompletionException(e);}});
+        assertThat(f1.get(30,TimeUnit.SECONDS)).isEqualTo(f2.get(30,TimeUnit.SECONDS));
+        assertThat(balance(token,a,loc)).isEqualTo("9.5");
+        assertThat(call("GET","/audit-events",token,null,200).toString()).contains("INTEGRATION","EXTERNAL_EVENT_ACCEPTED").doesNotContain(next);
+        call("DELETE","/api-keys/"+id,token,null,204);
+        external("GET","/products",next,null,null,401);
+        assertThat(call("GET","/integrations/sales?externalEventId=sale-1&integrationId="+id,token,null,200)).isEqualTo(result);
+        call("POST","/api-keys/"+id+"/rotation",token,Map.of("expiresAt",java.time.Instant.now().plus(Duration.ofDays(30)).toString()),409);
+        assertThat(jdbc.queryForObject("SELECT has_table_privilege(current_user,'stockflow.external_events','UPDATE')",Boolean.class)).isFalse();
+    }
+
     private HttpResponse<String> get(String path) throws Exception {
         // Cliente HTTP real, sem seguir redirecionamentos para login.
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))

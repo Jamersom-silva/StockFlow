@@ -1,6 +1,6 @@
-# StockFlow — Modelo de domínio e persistência v0.5
+# StockFlow — Modelo de domínio e persistência v0.6
 
-Status: modelagem aprovada. V1 (fundação), V2 (identidade, associação, convites, sessões e auditoria), V3 (catálogo e metadados de imagens), V4 (locais, lotes, posições, movimentos, idempotência manual e mínimo de estoque) e V5 (políticas de validade, conferências e alertas) implementadas; relatórios são projeções de leitura e não exigem migration nova. Demais migrations planejadas. A versão efetiva de associação (`auth_version`) invalida JWTs após desativação/reativação; `rotated_at` permite detectar replay de refresh.
+Status: modelagem aprovada. V1 (fundação), V2 (identidade, associação, convites, sessões e auditoria), V3 (catálogo e metadados de imagens), V4 (locais, lotes, posições, movimentos, idempotência manual e mínimo de estoque) e V5 (políticas de validade, conferências e alertas) implementadas; relatórios são projeções de leitura e não exigem migration nova. V6 (identidade de integração, credenciais versionadas e eventos externos) implementada. A versão efetiva de associação (`auth_version`) invalida JWTs após desativação/reativação; `rotated_at` permite detectar replay de refresh.
 
 ## 1. Conceitos e fronteiras
 
@@ -78,8 +78,8 @@ Atributos de datas de criação/alteração e status serão incluídos conforme 
 | movement_lines | id, tenant_id, movement_id, position_id, delta NUMERIC(19,6) diferente de zero, quantity_before/after não negativas, allocation (EXPLICIT, FEFO_ASSUMED, NOT_APPLICABLE); after = before + delta |
 | inspections | id, tenant_id, variant_id, location_id, batch_id opcional, observed_quantity NUMERIC(19,6) >= 0, observed_at (servidor), observed_by_user_id, stock_managed, notes, sequence_no; registros imutáveis, correção por nova conferência |
 | alerts | id, tenant_id, type (EXPIRATION, LOW_STOCK), variant_id, location_id, batch_id opcional, severity, state (OPEN, ACKNOWLEDGED, RESOLVED), episode, opened_at, updated_at, acknowledged_at/by, resolved_at, expires_on, recorded_quantity, observed_quantity, last_inspected_at, stale |
-| api_keys | id, tenant_id, label, scopes, active, created_by_user_id, last_used_at; identidade lógica de integração estável | 
-| api_key_credentials | id, tenant_id, api_key_id, public_id UNIQUE, secret_hash, expires_at, revoked_at; versões de credencial para rotação |
+| api_keys | id, tenant_id, label, scopes, active, created_by_user_id, created_at; identidade lógica de integração estável | 
+| api_key_credentials | id UUID público, tenant_id, api_key_id, version, secret_hash, created_at, expires_at, revoked_at; versões de credencial para rotação |
 | idempotency_records | tenant_id, principal_type, principal_id, operation, idempotency_key (PK composta), request_hash, response_status, movement_id ou inspection_id (FK ao resultado, exatamente um conforme operação), created_at; evento externo adicional com UNIQUE(tenant_id, integration_id, external_event_id) quando aplicável, preservado junto com os movimentos; principal e referências verificados no caso de uso |
 | audit_events | id, tenant_id, actor_type, actor_id, action, resource_type, resource_id, request_id, occurred_at, metadata JSONB sanitizado; append-only |
 
@@ -93,7 +93,7 @@ Atributos de datas de criação/alteração e status serão incluídos conforme 
 2. Na mesma transação, criar posições ausentes com inserção tolerante a conflito, bloqueá-las em ordem estável por chave; para FEFO serializar o conjunto de posições de uma variante/local, inclusive inserções de novos lotes, com trava de uma chave de coordenação estável (V4: linha do tenant com FOR UPDATE, compartilhada com identidade e catálogo; posições também travadas e versionadas).
 3. Recalcular saldo sob a trava; rejeitar operação insuficiente (409). Transferências entram e saem na mesma transação; deltas de transferência somam zero.
 4. Persistir movimento, linhas, saldo e evento de auditoria; rollback integral em falha. Não atualizar saldo via CRUD de produto.
-5. Reversões guardam referência ao original; validar quantidade cumulativa revertida, lote, elegibilidade de retorno e disponibilidade; não editar/apagar histórico. Reposição de lote vencido por reversão é bloqueada na V4; ajuste/descarte ou segregação física explícitos são necessários. Devoluções externas entram na V6.
+5. Reversões guardam referência ao original; validar quantidade cumulativa revertida, lote, elegibilidade de retorno e disponibilidade; não editar/apagar histórico. Reposição de lote vencido por reversão é bloqueada na V4; ajuste/descarte ou segregação física explícitos são necessários. Devoluções externas entram na V6 e respeitam reversões anteriores.
 6. Integrações: usar chave de idempotência e identificador externo estáveis; serializar disputa com constraint única e comparar hash de payload normalizado. Repetição idêntica devolve resultado original, divergência gera 409. Após revogação/rotação de chave, identificar a integração por principal estável (api_keys.id preservado; credenciais versionadas separadamente), para que a deduplicação não reinicie.
 
 ### FEFO e conferência
@@ -113,7 +113,7 @@ O scheduler reavalia a cada 15 minutos por padrão e ao início da aplicação; 
 | V3 | catálogo, variantes, categorias, fornecedores e imagens |
 | V4 | locais, lotes, saldos, movimentos, linhas, idempotência manual e estoque mínimo (necessário ao núcleo de estoques, antes da UI de validades) |
 | V5 | políticas de validade, conferências (com idempotência manual) e alertas |
-| V6 | integrações, chaves, credenciais versionadas e deduplicação externa (completando reversões externas) |
+| V6 | integrações, chaves, credenciais versionadas e deduplicação externa (completando reversões externas) — implementada |
 | V7+ | índices ou ajustes incrementais guiados por testes/benchmark |
 
 Nomes/ordens exatos serão definidos conforme implementação; migrations publicadas não serão alteradas retroativamente. Flyway roda com usuário de migração separado do usuário operacional. Testar criação de banco vazio e upgrade da versão anterior.
@@ -130,3 +130,10 @@ Nomes/ordens exatos serão definidos conforme implementação; migrations public
 - [x] PDF respeita tenant, origem da quantidade, data de emissão e última conferência.
 
 Referências: [PostgreSQL — Constraints](https://www.postgresql.org/docs/16/ddl-constraints.html), [Explicit Locking](https://www.postgresql.org/docs/16/explicit-locking.html).
+
+### Persistência V6 — eventos externos
+
+- `external_events`: ID, tenant, integração lógica, external_id único por integração, tipo, local, referência ao evento original da mesma integração, hash normalizado e instante de aceite.
+- `external_event_movements`: lista ordenada de movimentos e SKU original, FKs compostas. Mantém referências para devoluções mesmo se SKU for editado.
+- `external_event_retries`: UUID de retry por tenant/integração, inclusive aliases registrados em replays idênticos.
+- `integration_movement_requests`: idempotência separada para IN/OUT diretos. Ledger mantém actor_type USER/INTEGRATION e FKs condicionais. Eventos, relações e retries append-only; credenciais mantêm versões históricas.
