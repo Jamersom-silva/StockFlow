@@ -45,3 +45,9 @@ secrets/
 
 # Dependências locais dos testes de navegador
 frontend-test/node_modules/
+
+# Backups contêm dados, hashes de senhas e chave criptográfica.
+backups/
+*.dump
+*.tar
+__pycache__/

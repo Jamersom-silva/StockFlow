@@ -126,6 +126,13 @@ class FoundationIT {
         // Sites externos e submissões de formulário não podem usar o cookie da UI.
         assertThat(browserSession("login",body,null,false,origin).statusCode()).isEqualTo(403);
         assertThat(browserSession("login",body,null,true,"https://example.org").statusCode()).isEqualTo(403);
+        // O caminho alternativo codificado nunca pode escapar da guarda de origem.
+        var encoded=HttpRequest.newBuilder(URI.create(origin+"/ui/sess%69on/login"))
+                .header("Origin","https://example.org").header("Content-Type","application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
+        var blocked=HttpClient.newHttpClient().send(encoded,HttpResponse.BodyHandlers.ofString());
+        assertThat(blocked.statusCode()).isIn(400,401,403,404);
+        assertThat(blocked.headers().firstValue("Set-Cookie")).isEmpty();
         var login=browserSession("login",body,null,true,origin);
         assertThat(login.statusCode()).isEqualTo(200);
         String set=login.headers().firstValue("Set-Cookie").orElseThrow();

@@ -10,10 +10,10 @@ class OpenApiConfigurationTest {
     @Test
     void identifiesCurrentFoundationVersion() {
         // A especificação gerada não deve simular endpoints de negócio futuros.
-        var openApi = new OpenApiConfiguration().stockFlowOpenApi("0.1.0-SNAPSHOT");
+        var openApi = new OpenApiConfiguration().stockFlowOpenApi("1.0.0");
 
         assertThat(openApi.getInfo().getTitle()).isEqualTo("StockFlow REST API");
-        assertThat(openApi.getInfo().getVersion()).isEqualTo("0.1.0-SNAPSHOT");
+        assertThat(openApi.getInfo().getVersion()).isEqualTo("1.0.0");
         assertThat(openApi.getPaths()).isNull();
         assertThat(openApi.getComponents().getSecuritySchemes()).containsKeys("bearerAuth","apiKey");
     }

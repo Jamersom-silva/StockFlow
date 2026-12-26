@@ -58,6 +58,6 @@ GET devolve os pixels com Content-Type real e cache privado/no-store. DELETE rem
 
 A referência, tamanho e SHA-256 são armazenados no PostgreSQL; arquivos são publicados por rename atômico no mesmo volume, antes de confirmar a transação. Rollback conhecido remove nova foto; commit remove a antiga. Falha abrupta pode deixar órfãos, ou backup inconsistente pode perder um arquivo referenciado. Preserve banco, chaves e volume de fotos juntos com a aplicação parada; reconciliação automatizada, quota de armazenamento, restauração validada e revisão de segurança permanecem pendências da v1.0. Não executar limpeza de órfãos com aplicação gravando.
 
-A API não possui frontend nem promete notificação sonora nesta fase. A interface futura utilizará as rotas de catálogo para captura de fotos e conferência de produtos.
+A [interface opcional de referência](ui.md) utiliza as rotas de catálogo para captura de fotos e conferência. A API pode ser executada sem frontend.
 
 Referências técnicas: [OWASP File Upload](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html), [Java 21 ImageReader](https://docs.oracle.com/en/java/javase/21/docs/api/java.desktop/javax/imageio/ImageReader.html), [PostgreSQL constraints](https://www.postgresql.org/docs/16/ddl-constraints.html).

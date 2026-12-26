@@ -16,7 +16,7 @@ import org.springframework.context.annotation.Configuration;
 public class OpenApiConfiguration {
 
     @Bean
-    OpenAPI stockFlowOpenApi(@Value("${stockflow.version:0.1.0-SNAPSHOT}") String version) {
+    OpenAPI stockFlowOpenApi(@Value("${stockflow.version:1.0.0}") String version) {
         // Documenta JWT para pessoas e API key para sistemas externos.
         return new OpenAPI().info(new Info()
                 .title("StockFlow REST API")

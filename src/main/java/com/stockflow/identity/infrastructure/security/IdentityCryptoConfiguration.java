@@ -30,7 +30,8 @@ public class IdentityCryptoConfiguration {
 
     @Bean PasswordEncoder passwordEncoder() {
         // Argon2id: salt 16 bytes, hash 32 bytes, 19 MiB, 2 iterações, 1 lane (mínimo OWASP).
-        return new Argon2PasswordEncoder(16,32,1,19*1024,2);
+        // Duas operações simultâneas: preserva memória para fotos, relatórios e banco.
+        return new BoundedPasswordEncoder(new Argon2PasswordEncoder(16,32,1,19*1024,2),2);
     }
 
     @Bean KeyPair stockFlowKeyPair(@Value("${stockflow.security.key-file}") String file,

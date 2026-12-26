@@ -10,6 +10,7 @@ spring:
       # Limites modestos para instalações self-hosted e computadores de desenvolvimento.
       maximum-pool-size: 5
       minimum-idle: 1
+      connection-timeout: 5000
       schema: stockflow
   jpa:
     open-in-view: false
@@ -61,7 +62,7 @@ management:
 stockflow:
   docs:
     enabled: ${STOCKFLOW_DOCS_ENABLED:false}
-  version: 0.1.0-SNAPSHOT
+  version: 1.0.0
   security:
     key-file: ${STOCKFLOW_JWT_KEY_FILE:secrets/jwt/private.pk8}
     initialize-key: ${STOCKFLOW_JWT_INITIALIZE:false}
@@ -89,6 +90,14 @@ server:
     include-message: never
     include-binding-errors: never
     include-stacktrace: never
+  # Limita conexões simultâneas em uma instalação pequena. O proxy também deve limitar tráfego.
+  tomcat:
+    threads:
+      max: 32
+      min-spare: 4
+    max-connections: 256
+    accept-count: 32
+    connection-timeout: 10s
   servlet:
     session:
       cookie:

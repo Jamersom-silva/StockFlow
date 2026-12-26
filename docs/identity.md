@@ -52,4 +52,4 @@ OWNER emite convite, válido por 24 horas; o segredo aparece uma única vez. Ent
 - O papel vem do banco, nunca do corpo. Tenant vem de identidade autenticada; consultas e chaves compostas restringem referências. RLS ainda não implementada.
 - Limite inicial de 16 KiB para corpos das operações de identidade; quotas de autenticação por IP/conta em memória (instância única). O proxy deve limitar/temporizar requisições, proteger TLS e manter Swagger privado.
 - Auditoria é append-only para papel operacional; banco não recebe refresh/invite em claro.
-- API Keys de integração foram implementadas na V6; consulte [integrações](integrations.md). Recuperação de senha, rotação RSA com janela de convivência, retenção de sessões/auditoria e fluxo seguro de cookies de navegador são futuras evoluções. A API ainda não é release de produção.
+- API Keys de integração foram implementadas na V6; consulte [integrações](integrations.md). A [interface opcional](ui.md) usa refresh em cookie HttpOnly e JWT em memória. Recuperação de senha, rotação RSA com janela de convivência e retenção automatizada de sessões/auditoria continuam futuras evoluções.

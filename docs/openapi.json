@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "StockFlow REST API",
-    "version": "0.4.0",
+    "version": "1.0.0",
     "description": "Contrato de referência StockFlow: 60 operações implementadas nas etapas de identidade, catálogo, estoque, validades, relatórios e integrações. Consulte api-contracts.md."
   },
   "servers": [

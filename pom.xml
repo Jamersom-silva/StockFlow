@@ -14,7 +14,7 @@
 
     <groupId>com.stockflow</groupId>
     <artifactId>stockflow</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>1.0.0</version>
     <name>StockFlow</name>
     <description>Open-source self-hosted inventory and expiration management API</description>
 

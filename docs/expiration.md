@@ -1,6 +1,6 @@
 # StockFlow — Conferências e alertas (V5)
 
-O módulo funciona sem PDV, sem nuvem do autor e sem saldo gerenciado. A API mantém evidência física, lê o fuso IANA da empresa e persiste alertas; o frontend é quem tocará som (etapa 11). Não confundir notificação persistida com envio de push, e-mail ou som de fundo.
+O módulo funciona sem PDV, sem nuvem do autor e sem saldo gerenciado. A API mantém evidência física, lê o fuso IANA da empresa e persiste alertas; a interface opcional toca som quando autorizado e aberta (etapa 11). Não confundir notificação persistida com envio de push, e-mail ou som de fundo.
 
 ## Configuração
 Produtos em modo EXPIRY exigem lote e data de validade. O cadastro do lote, sozinho, não cria alerta. Use `GET /api/v1/products/{id}/expiration-policy` para consultar a política efetiva e `PUT` para alterá-la (OWNER/MANAGER). A configuração específica substitui os limites da empresa, consultáveis e editáveis em `/api/v1/company` pelo OWNER. Valem números inteiros não negativos, estritamente decrescentes; staleDays precisa ser positivo.

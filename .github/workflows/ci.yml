@@ -3,6 +3,7 @@ name: StockFlow CI
 on:
   push:
     branches: [main]
+    tags: ['v*.*.*']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -24,6 +25,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       # Desde a fundação, a ausência de pom.xml é erro, não sucesso silencioso.
       - name: Set up Java 21
@@ -32,6 +34,16 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+
+      - name: Validate version and release ancestry
+        shell: bash
+        run: |
+          version="$(python3 scripts/release_version.py)"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            python3 scripts/release_version.py --tag "$GITHUB_REF_NAME"
+            git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
+          fi
+          echo "STOCKFLOW_VERSION=$version" >> "$GITHUB_ENV"
 
       # Valida o contrato de planejamento separadamente dos controllers implementados.
       - name: Validate OpenAPI contract
@@ -42,7 +54,10 @@ jobs:
 
       # Surefire e Failsafe: unitários e integração com PostgreSQL via Testcontainers.
       - name: Build and verify
-        run: mvn --batch-mode --no-transfer-progress clean verify
+        run: |
+          mvn --batch-mode --no-transfer-progress clean verify
+          # Inventário de dependências de runtime para auditoria (não substitui scan de CVEs).
+          mvn --batch-mode --no-transfer-progress org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeAggregateBom -DincludeTestScope=false
 
       # Node e Chromium são dependências de teste, não da instalação self-hosted.
       - name: Set up Node 24
@@ -54,6 +69,7 @@ jobs:
 
       - name: Validate UI and install browser
         run: |
+          python3 -m unittest discover -s scripts -p "test_*.py"
           node --test frontend-test/ui.test.mjs
           npm ci --prefix frontend-test
           cd frontend-test
@@ -252,10 +268,30 @@ jobs:
 
           PYTHON
           node frontend-test/smoke.cjs
+          # Medição reproduzível e restauração em um segundo projeto isolado.
+          python3 scripts/benchmark.py --confirm-disposable --output target/benchmark.json
+          python3 scripts/backup_smoke.py
           unset STOCKFLOW_BOOTSTRAP_OWNER_PASSWORD
           # A limpeza é feita na próxima etapa, inclusive após falhas.
         env:
           COMPOSE_PROJECT_NAME: stockflow-ci
+          STOCKFLOW_REVISION: ${{ github.sha }}
+
+      # Exporta exatamente a imagem que acabou de passar pelo smoke; só para uma tag estável.
+      - name: Export verified image
+        if: github.ref_type == 'tag'
+        run: |
+          docker image inspect stockflow:local --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' | grep -Fx "$GITHUB_SHA"
+          docker save stockflow:local | gzip -1 > target/stockflow-image.tar.gz
+
+      - name: Upload verified image
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: stockflow-verified-image
+          path: target/stockflow-image.tar.gz
+          retention-days: 2
+          if-no-files-found: error
 
       - name: Remove disposable smoke environment
         if: always()
@@ -268,6 +304,8 @@ jobs:
         run: |
           docker compose logs --tail=100 api db || true
           docker compose down --volumes --remove-orphans
+          STOCKFLOW_PORT=18081 docker compose --project-name stockflow-ci-restore logs --tail=70 api db || true
+          STOCKFLOW_PORT=18081 docker compose --project-name stockflow-ci-restore down --volumes --remove-orphans
 
       - name: Upload test reports
         if: always()
@@ -277,4 +315,81 @@ jobs:
           path: |
             target/surefire-reports/
             target/failsafe-reports/
+            target/benchmark.json
+            target/bom.json
+            target/bom.xml
           if-no-files-found: ignore
+
+  # A publicação não roda em PRs; um único commit na main precisa passar o CI completo.
+  publish:
+    name: Publish verified image to GHCR
+    if: github.ref_type == 'tag'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    steps:
+      - name: Download verified image
+        uses: actions/download-artifact@v4
+        with:
+          name: stockflow-verified-image
+      - name: Publish exact image
+        id: push
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${GITHUB_REF_NAME#v}"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker load -i stockflow-image.tar.gz
+          revision="$(docker image inspect stockflow:local --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')"
+          built_version="$(docker image inspect stockflow:local --format '{{ index .Config.Labels "org.opencontainers.image.version" }}')"
+          test "$revision" = "$GITHUB_SHA"
+          test "$built_version" = "$version"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          # Uma tag já existente só pode ser reutilizada se apontar para o mesmo commit.
+          if docker pull "$image:$version" >/dev/null 2>&1; then
+            existing="$(docker image inspect "$image:$version" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')"
+            test "$existing" = "$GITHUB_SHA"
+            digest_ref="$(docker image inspect "$image:$version" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -F "$image@sha256:" | head -1)"
+          else
+            docker tag stockflow:local "$image:$version"
+            docker push "$image:$version" | tee push.log
+            digest="$(awk '{for(i=1;i<NF;i++) if($i=="digest:") print $(i+1)}' push.log | tail -1)"
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            digest_ref="$image@$digest"
+          fi
+          echo "image=$digest_ref" >> "$GITHUB_OUTPUT"
+
+  release:
+    name: Create GitHub Release
+    if: github.ref_type == 'tag'
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish release notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_REF: ${{ needs.publish.outputs.image }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release já existente; não sobrescrever."
+            exit 0
+          fi
+          printf '\nImagem verificada: `%s`\n' "$IMAGE_REF" > image-notes.md
+          cat CHANGELOG.md image-notes.md > release-notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "StockFlow $GITHUB_REF_NAME" --notes-file release-notes.md
